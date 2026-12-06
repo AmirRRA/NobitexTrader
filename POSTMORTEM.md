@@ -1,0 +1,136 @@
+# Post-mortem: USDT/IRT ML strategy, backtest vs paper trading
+
+| | |
+|---|---|
+| Status | Root causes identified from code and paper-trading records. Impact of each cause not yet measured (see Action items). |
+| Code analysed | tag [`v0-as-run`](../../tree/v0-as-run) |
+| Paper trading | 2026-05-15 to 2026-06-13, Nobitex USDT/IRT, 15-minute candles |
+| Last updated | 2026-12-06 |
+
+## 1. Summary
+
+A LightGBM classifier with triple-barrier labels was trained on 15-minute USDT/IRT candles to predict long entries. Offline evaluation looked usable, so the model was paper traded against live Nobitex candles for about four weeks.
+
+Paper trading lost money: 454 closed trades over two runs, with 82 winners (18%). Per trade, the realised loss was about 0.5%, which is almost exactly the round-trip trading fee. Before fees, the strategy made roughly nothing.
+
+The gap between backtest and paper trading has five root causes. The backtest assumed costs 10 times lower than the paper wallet charged. The label rewarded moves that were too small to pay those costs. Features available offline were missing or different in live trading. Some offline features looked into the future. And the model was tuned on its own test set. Two smaller factors made it worse: the fill model and unlimited stacking of positions.
+
+This is a blameless review. The aim is to explain the result with evidence and fix the process, not to defend or blame the strategy.
+
+## 2. Setup
+
+| Item | Value |
+|---|---|
+| Market | USDT/IRT spot, long only |
+| Timeframe | 15 minutes |
+| Training data | MetaTrader export of USDT/IRT 15m candles (`src/main.py`) |
+| Live data | Nobitex public UDF candles, last 300 bars per cycle (`live_trade/datafetcher.py`) |
+| Features | 45: candle shape, log returns, RSI and EMA/ATR derivatives, pivot divergence flags, gap and calendar features |
+| Label | Triple barrier: take-profit 2 x ATR(14), stop-loss 1 x ATR(14), time stop 48 bars (12 hours). Label 1 if the take-profit is hit first. |
+| Model | LightGBM binary classifier, hyperparameters from Optuna, decision threshold 0.65 |
+| Train/test split | By "episode" (continuous segments split at gaps over 12 hours): first 7 episodes train, the rest test |
+| Backtest | `run_tbm_backtest_concurrent`: entry at next bar open, exit at the barrier price, fee 0.05% per trade |
+| Paper wallet | 40,000,000 IRT, 1% of free balance per entry, fee 0.25% per side, TP/SL from the ATR of the last closed candle |
+
+## 3. Expected vs realised
+
+Paper-trading results from the wallet state files:
+
+| Run | Period | Closed trades | Winners | Realised PnL (IRT) | Realised PnL / capital |
+|---|---|---|---|---|---|
+| A | 2026-05-15 to 2026-05-30 | 21 | 4 (19%) | -37,390 | -0.09% |
+| B | 2026-05-30 to 2026-06-13 | 433 | 78 (18%) | -855,875 | -2.14% |
+
+Run B ended with 13 positions still open. Run A's file name suggests a decision threshold of 0.65; the configuration of run B was not recorded (see section 6).
+
+Per trade, run B lost on average 1,977 IRT on stakes of about 325,000 to 400,000 IRT, or about **-0.5%**. The paper wallet charges 0.25% on entry and 0.25% on exit, so a round trip costs about **0.50%**. In other words, **the strategy's gross edge was about zero**, and the result is the fees.
+
+The offline backtest report for the same model is not stored in the repository, so the expected numbers cannot be quoted here. That is itself a finding (section 6). Action item 1 re-runs the backtest with corrected costs so both columns can be filled in.
+
+## 4. Root causes
+
+### RC1. The backtest cost model was 10 times too low
+
+- `src/trade.py`, `run_tbm_backtest_concurrent(fee=0.0005)`: the fee is subtracted **once** per trade, so a round trip costs 0.05%.
+- `live_trade/tradingbot.py`, `PaperWallet(fee_rate=0.0025)`: the paper wallet charges 0.25% **per side**, 0.50% per round trip.
+- The backtest also has no spread or slippage term.
+
+**Effect.** Any strategy whose average gross profit per trade is below 0.5% looks profitable in the backtest and loses in paper trading.
+
+### RC2. The label ignores costs
+
+The take-profit barrier is 2 x ATR(14). During the paper period, ATR on 15-minute USDT/IRT was about 220 to 1,080 IRT on a price of about 170,000 to 180,000 IRT, so **0.13% to 0.6%**. The take-profit was therefore about **0.26% to 1.2%**, mostly below or near the 0.5% round-trip cost, while every stop-loss lost the full cost on top of the move.
+
+Evidence from the paper wallet: the first trade of run A hit its take-profit with a gross gain of +0.39% and closed at **-0.11%** net. Many take-profit exits in run B closed with a net loss.
+
+**Effect.** Label 1 ("profit") includes trades that lose money after fees. A perfect classifier for this label would still lose. The label must be defined on net returns.
+
+### RC3. Training/serving skew: live features differ from training features
+
+The live pipeline (`live_trade/featureengineer.py`) re-implements feature engineering instead of sharing the training pipeline, and the two diverged:
+
+1. **Six features are never computed live and are filled with 0**: `was_missing`, `candles_since_gap`, `gap_distance_norm`, `hour`, `day_of_week`, `is_weekend`. They come from `process_episodes`, which only the training script calls. `FeatureEngineer.prepare_data` fills missing expected columns with 0. So every live bar looked to the model like Monday 00:00, right after a data gap.
+2. **The 5-bar shift is not applied live.** Training calls `fix_data_leakage`, which shifts the pivot and divergence columns (22 of the 45 model features) forward by 5 bars. The live pipeline does not.
+3. **The 23 divergence features are always empty at the live prediction bar.** `calculate_pivot_features` writes each pivot 5 rows *before* the extremum (see RC4). The highest row that can receive a pivot is therefore `n - 6`. The bot predicts on row `n - 2`, the last closed candle, so its 20 divergence flags are always `False` and its 3 divergence slopes are always 0.
+4. **Different data sources.** The model was trained on a MetaTrader export and served on Nobitex candles. Prices, gaps and timestamps (server timezone vs UTC/Tehran) are not guaranteed to match.
+
+**Effect.** In live trading, 29 of the 45 features were constants. The model was effectively running on 16 features in combinations it had not seen in training.
+
+### RC4. Look-ahead bias in the pivot features
+
+`argrelextrema(..., order=5)` finds bar `p` as a pivot if it is the extreme of bars `p-5` to `p+5`. That is only known at bar `p+5`.
+
+- `calculate_pivot_features` stores the pivot at `df.index[highs_idx - lookback]`, which is bar `p-5`, 10 bars before it can be known. The stored value is also the high or low of bar `p-5`, not the pivot price.
+- `fix_data_leakage` then shifts these columns forward by 5 bars, so the pivot lands on bar `p`. That is still **5 bars before** it can be known. The intended fix moved the index in the wrong direction first.
+- `div_price_slope_atr_norm` is computed from those pivots but is in neither the shift list nor the drop list, so it keeps a 10-bar look-ahead. It is one of the 45 model features.
+- For the first five pivots, `highs_idx - lookback` is negative and silently wraps to the end of the DataFrame.
+
+**Effect.** Offline metrics (AUC, precision, backtest) were inflated by information that does not exist in real time. This is consistent with RC3: the leaked signal disappears live, which matches the near-zero gross edge. The size of the inflation has not been measured yet (action item 4).
+
+### RC5. The test set was used for tuning
+
+- `optimize_lgbm` scores Optuna trials by AUC on `X_test`.
+- `train_and_evaluate_lgbm` uses `X_test` as the early-stopping set.
+- The decision threshold (0.65) appears to have been picked from `analyze_thresholds`, which also runs on the test set.
+- There is no purge or embargo between train and test, although each label looks 48 bars ahead.
+- `walk_forward_validation` exists but was not run (commented out in `src/main.py`).
+
+**Effect.** The reported test performance is an in-sample number. There was no honest out-of-sample estimate before going to paper trading.
+
+## 5. Contributing factors
+
+**Fill model mismatch.** The backtest exits at the exact barrier price whenever a bar's high or low touches it. The paper bot checks exits once per 15 minutes against the last price, so stops are filled late. Example from run B, 2026-06-11: an entry at 178,601 IRT with ATR 328 had its stop at 178,273 (-0.18%). It was closed at 177,560, a gross loss of **-0.58%**, about 3 times the planned loss. Entries also differ: next bar's open in the backtest, the last price in paper trading.
+
+**Unlimited position stacking.** Each cycle with a signal opens a new position, with no cap on concurrent positions or total exposure. Consecutive signals stack correlated positions that are stopped out together: **8 stop-losses** closed in the same candle on 2026-06-02 20:15, and **12** on 2026-06-12 05:15.
+
+## 6. Why it was not caught earlier
+
+- **No cost check.** Fees were not compared with the expected gross profit per trade or with the exchange's fee schedule.
+- **No feature parity test.** Nobody compared the live feature vector with the offline one computed on the same candles. A single comparison would have shown 29 constant features.
+- **No honest hold-out.** Tuning and evaluation used the same data, and walk-forward validation was not run.
+- **No experiment tracking.** The backtest report behind the go-live decision was not saved. Run B's threshold was not recorded. The saved feature list (`feature_columns.pkl`) does not match what the current code produces (for example `zscore_price_24` and `shadow_imbalance` are produced but absent), so the deployed model came from an earlier code version that is not identifiable.
+- **No shadow comparison of fills.** Paper exits were never compared with the backtest's assumed exit prices.
+
+## 7. Lessons
+
+1. Put the real cost model into the backtest and into the label from day one. On USDT/IRT with taker fees of about 0.25% per side, short-horizon taker strategies need an average gross move well above 0.5% to survive.
+2. Use one feature pipeline for training and serving, and test parity on identical inputs.
+3. A feature that needs future bars to exist must be placed at the bar where it becomes known, never earlier. Test this explicitly by truncating data and checking that past feature values do not change.
+4. Keep the test set untouched until the final evaluation. Tune on a separate validation set, with purge and embargo sized to the label horizon.
+5. Record every run: code version, data version, parameters, threshold, and the report that justified it.
+6. Model execution realistically: fill prices, polling frequency, exposure limits.
+7. Cost structure points elsewhere: if taker edges are eaten by fees, the maker side (resting limit orders, lower fees, spread capture) is where to look next.
+
+## 8. Action items
+
+| # | Action | Measures | Status |
+|---|---|---|---|
+| 1 | Align backtest costs with the paper wallet (0.25% per side) and re-run on the paper period | Whether the backtest reproduces the paper loss (RC1) | Open |
+| 2 | Define labels on net returns (barriers net of round-trip costs) | Effect of RC2 | Open |
+| 3 | Fix pivot placement so pivots appear at `p + order`; add a truncation test for look-ahead | Effect of RC4 | Open |
+| 4 | Re-evaluate with the fixed features and compare with the original offline metrics | Size of the look-ahead inflation | Open |
+| 5 | Split train / validation / test; tune and early-stop on validation only; add purge and embargo; run walk-forward | Honest out-of-sample performance (RC5) | Open |
+| 6 | Share one feature pipeline between training and live; add a parity test on identical candles | RC3 | Open |
+| 7 | Exposure cap (max concurrent positions / max inventory) | Clustered losses | Open |
+| 8 | Experiment tracking (MLflow): code, data, parameters, metrics per run | Reproducibility | Open |
+| 9 | Publish paper-wallet records and an analysis script under `results/` | Section 3 reproducible from the repo | Open |

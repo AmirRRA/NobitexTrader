@@ -1,7 +1,7 @@
 [project]
 name = "nobitextrader"
 version = "0.1.0"
-description = "Add your description here"
+description = "ML trading pipeline for USDT/IRT on Nobitex, with paper trading and a post-mortem"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
