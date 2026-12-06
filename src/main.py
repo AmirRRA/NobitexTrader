@@ -30,8 +30,9 @@ from trade import (
 
 # from visualizer import draw_on_chart
 
-data_input: str = r"E:\project\NobitexTrader\data\USDTIRT\meta-trader\USDTIRT-15.csv"
-data_output: str = r"E:\project\NobitexTrader\data\MThistory_USDTIRT.csv"
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+data_input: Path = DATA_DIR / "USDTIRT" / "meta-trader" / "USDTIRT-15.csv"
+data_output: Path = DATA_DIR / "MThistory_USDTIRT.csv"
 LOOKBACK: int = 5
 CUT_EPISODE: int = 7
 TARGET_COL: str = "target_tbm"
@@ -44,7 +45,7 @@ def main():
         sleep(0.5)
 
     df = pd.read_csv(data_output)
-    df = process_episodes(df, split_thresh="12h", out_dir="data\episode")
+    df = process_episodes(df, split_thresh="12h", out_dir=str(DATA_DIR / "episode"))
     df["datetime"] = pd.to_datetime(df["timestamp"], unit="s")
 
     print("caculate Indicators...")

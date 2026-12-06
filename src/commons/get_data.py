@@ -3,12 +3,15 @@ import pandas as pd
 import jdatetime
 import time
 import sys
+from pathlib import Path
 
 # Setup setting
 API_URL = "https://apiv2.nobitex.ir/market/udf/history"
 SYMBOL = "USDTIRT"
 RESOLUTION = "15"  # Time frame
-OUTPUT_FILE = rf"E:\project\NobitexTrader\data\history_{SYMBOL}_{RESOLUTION}.csv"
+DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+DATA_DIR.mkdir(exist_ok=True)
+OUTPUT_FILE = DATA_DIR / f"history_{SYMBOL}_{RESOLUTION}.csv"
 
 all_rows: list = []
 page = 1
