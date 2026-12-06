@@ -41,7 +41,7 @@ Paper-trading results from the wallet state files:
 | A | 2026-05-15 to 2026-05-30 | 21 | 4 (19%) | -37,390 | -0.09% |
 | B | 2026-05-30 to 2026-06-13 | 433 | 78 (18%) | -855,875 | -2.14% |
 
-Run B ended with 13 positions still open. Run A used a decision threshold of 0.65. Run B's threshold was not recorded; from memory it was 0.80 or 0.90. That is inconsistent with run B producing 20 times more trades per day than run A, so the model or features probably changed between runs as well (see section 6).
+Run B ended with 13 positions still open. Run A used a decision threshold of 0.65. Run B's threshold was not recorded. A first recollection of 0.80 or 0.90 cannot be right, because run B produced 20 times more trades per day than run A; the owner now believes it was 0.50. The only surviving prediction log (`paper_trading.log`, 75 non-zero predictions on 2026-05-11 and 2026-05-12, before both runs) supports a lower threshold but not the full ratio: 27 predictions were at or above 0.50, 17 at or above 0.65, and none at or above 0.80. In that sample, lowering the threshold from 0.65 to 0.50 gives about 1.6 times more signals, not 20 times, so the model or features probably changed between runs as well (see section 6).
 
 Per trade, run B lost on average 1,977 IRT on stakes of about 325,000 to 400,000 IRT, or about **-0.5%**. The paper wallet charges 0.25% on entry and 0.25% on exit, so a round trip costs about **0.50%**. In other words, **the strategy's gross edge was about zero**, and the result is the fees.
 
