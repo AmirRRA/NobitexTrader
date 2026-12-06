@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Root causes identified from code and paper-trading records. Impact of each cause not yet measured (see Action items). |
+| Status | Root causes identified. RC1 and RC2 measured (section 3); the others not yet (see Action items). |
 | Code analysed | tag [`v0-as-run`](../../tree/v0-as-run) |
 | Paper trading | 2026-05-15 to 2026-06-13, Nobitex USDT/IRT, 15-minute candles |
-| Last updated | 2026-12-06 |
+| Last updated | 2026-12-07 |
 
 ## 1. Summary
 
@@ -41,11 +41,28 @@ Paper-trading results from the wallet state files:
 | A | 2026-05-15 to 2026-05-30 | 21 | 4 (19%) | -37,390 | -0.09% |
 | B | 2026-05-30 to 2026-06-13 | 433 | 78 (18%) | -855,875 | -2.14% |
 
-Run B ended with 13 positions still open. Run A used a decision threshold of 0.65. Run B's threshold was not recorded. A first recollection of 0.80 or 0.90 cannot be right, because run B produced 20 times more trades per day than run A; the owner now believes it was 0.50. The only surviving prediction log (`paper_trading.log`, 75 non-zero predictions on 2026-05-11 and 2026-05-12, before both runs) supports a lower threshold but not the full ratio: 27 predictions were at or above 0.50, 17 at or above 0.65, and none at or above 0.80. In that sample, lowering the threshold from 0.65 to 0.50 gives about 1.6 times more signals, not 20 times, so the model or features probably changed between runs as well (see section 6).
+Run B ended with 13 positions still open. Run A used a decision threshold of 0.65. Run B's threshold was not recorded. A first recollection of 0.80 or 0.90 cannot be right, because run B produced 20 times more trades per day than run A; the owner now believes it was 0.50. The only surviving prediction log (`paper_trading.log`, 75 non-zero predictions on 2026-05-11 and 2026-05-12, before both runs) supports a lower threshold but not the full ratio: 27 predictions were at or above 0.50, 17 at or above 0.65, and none at or above 0.80. In that sample, lowering the threshold from 0.65 to 0.50 gives about 1.6 times more signals.
+
+The re-run backtest below gives a better reference. On the test episode (106 days), the model signals about 15 times per day at 0.65, 33 at 0.55 and 45 at 0.50. Run B's 32 trades per day fit a threshold of about 0.50 to 0.55. Run A's 1.4 trades per day are about 10 times fewer than the backtest predicts at 0.65, so run A, not run B, is the outlier. Its cause is not known yet; the serving skew in RC3 is a candidate (the log shows predictions of exactly 0 on 2026-05-11). The comparison is approximate, because the backtest covers a different period and a different data source.
 
 Per trade, run B lost on average 1,977 IRT on stakes of about 325,000 to 400,000 IRT, or about **-0.5%**. The paper wallet charges 0.25% on entry and 0.25% on exit, so a round trip costs about **0.50%**. In other words, **the strategy's gross edge was about zero**, and the result is the fees.
 
-The offline backtest report for the same model is not stored in the repository, so the expected numbers cannot be quoted here. That is itself a finding (section 6). Action item 1 re-runs the backtest with corrected costs so both columns can be filled in.
+### Backtest re-run with the paper wallet's costs (action item 1)
+
+The original backtest report was not saved (section 6). The as-run code uses fixed LightGBM parameters and trains deterministically, so re-running it reproduces the model and its report. Test episode: 2026-01-12 to 2026-04-28 (broker data, ending two weeks before paper trading), threshold 0.65, 1,000 per trade on 10,000 capital.
+
+| Backtest | Trades | Win rate | Net profit | Profit factor | Average per trade |
+|---|---|---|---|---|---|
+| As run: fee 0.05% per trade | 1,605 | 52.7% | +1,436 (+14.4%) | 1.61 | +0.09% |
+| Fee 0.25% per side (commit `9a12e18`) | 1,605 | 17.8% | -5,788 (-57.9%) | 0.11 | -0.36% |
+| Paper trading, run B (for reference) | 433 | 18.0% | | | about -0.5% |
+
+- **The cost fix alone moves the backtest win rate from 53% to 18%, the paper win rate.** RC1 explains most of the gap between backtest and paper trading.
+- **At least 547 of the 832 take-profit exits lose money after fees.** This measures RC2: two thirds of the trades labelled "profit" are losers.
+- The change was predicted before the run: 1,605 trades times about 4.5 of extra fees each gives -7,200. The measured change was -7,224.
+- The backtest still shows a gross edge of about +0.14% per trade, while paper trading showed about zero. The remaining gap is consistent with RC3, RC4 and the fill model, and is measured by the later action items.
+- Over the test episode USDT/IRT rose about 16% (143,750 to 166,970). A long-only strategy collects part of this drift, so the gross edge must be compared with a buy-and-hold benchmark before it is called an edge.
+- Replaying the paper period itself needs Nobitex candles through the training feature pipeline, which depends on action item 6.
 
 ## 4. Root causes
 
@@ -125,7 +142,7 @@ The live pipeline (`live_trade/featureengineer.py`) re-implements feature engine
 
 | # | Action | Measures | Status |
 |---|---|---|---|
-| 1 | Align backtest costs with the paper wallet (0.25% per side) and re-run on the paper period | Whether the backtest reproduces the paper loss (RC1) | Open |
+| 1 | Align backtest costs with the paper wallet (0.25% per side) and re-run | Whether the backtest reproduces the paper loss (RC1) | Done (`9a12e18`, section 3); paper-period replay waits for item 6 |
 | 2 | Define labels on net returns (barriers net of round-trip costs) | Effect of RC2 | Open |
 | 3 | Fix pivot placement so pivots appear at `p + order`; add a truncation test for look-ahead | Effect of RC4 | Open |
 | 4 | Re-evaluate with the fixed features and compare with the original offline metrics | Size of the look-ahead inflation | Open |
