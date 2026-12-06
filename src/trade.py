@@ -1,6 +1,17 @@
 import numpy as np
 import pandas as pd
-from utils import Reason, Result
+from enum import StrEnum
+
+
+class Reason(StrEnum):
+    SL = "Stoploss"
+    TP = "Takeprofit"
+    TS = "TimeStop"
+
+
+class Result(StrEnum):
+    WIN = "Win"
+    LOSS = "Loss"
 
 
 def apply_triple_barrier(
@@ -117,34 +128,30 @@ def run_tbm_backtest_concurrent(
         for trade in active_trades:
             exit_reason: Reason
             exit_price: float
-            touch:bool = False
             if current_low <= trade["lower_barrier"]:
-                touch = True
                 exit_reason = Reason.SL
                 exit_price = trade["lower_barrier"]
             elif current_high >= trade["upper_barrier"]:
-                touch = True
                 exit_reason = Reason.TP
                 exit_price = trade["upper_barrier"]
             elif i >= trade["vertical_barrier_idx"]:
-                touch = True
                 exit_reason = Reason.TS
                 exit_price = current_close
             else:
                 remaining_trades.append(trade)
+                continue
 
-            if touch:
-                return_pct = net_return(trade["entry_price"], exit_price, fee_per_side)
-                trade_type = Result.WIN if return_pct > 0 else Result.LOSS
-                trade.update(
-                    {
-                        "Exit Time": current_date,
-                        "Type": trade_type,
-                        "Return": return_pct,
-                        "Exit_Reason": exit_reason,
-                    }
-                )
-                closed_trades.append(trade)
+            return_pct = net_return(trade["entry_price"], exit_price, fee_per_side)
+            trade_type = Result.WIN if return_pct > 0 else Result.LOSS
+            trade.update(
+                {
+                    "Exit Time": current_date,
+                    "Type": trade_type,
+                    "Return": return_pct,
+                    "Exit_Reason": exit_reason,
+                }
+            )
+            closed_trades.append(trade)
 
         active_trades = remaining_trades
 
