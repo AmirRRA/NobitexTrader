@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+from utils import Reason, Result
 
 
 def apply_triple_barrier(
@@ -72,6 +73,11 @@ def apply_triple_barrier(
     return df
 
 
+def net_return(entry_price: float, exit_price: float, fee_per_side: float):
+    """The commission is calculated once upon entering a position and once upon exiting it."""
+    return (exit_price / entry_price) * (1 - fee_per_side) ** 2 - 1
+
+
 def run_tbm_backtest_concurrent(
     df,
     signal_col="Signal",
@@ -79,7 +85,7 @@ def run_tbm_backtest_concurrent(
     tp_mult=2.0,
     sl_mult=1.0,
     max_bars=48,
-    fee=0.0005,
+    fee_per_side=0.0025,
     initial_capital=10000.0,
     position_size=1000.0,
 ):
@@ -109,51 +115,36 @@ def run_tbm_backtest_concurrent(
         # 1. Check exits for all open positions
         remaining_trades = []
         for trade in active_trades:
+            exit_reason: Reason
+            exit_price: float
+            touch:bool = False
             if current_low <= trade["lower_barrier"]:
-                loss_pct = (trade["lower_barrier"] - trade["entry_price"]) / trade[
-                    "entry_price"
-                ] - fee
-                trade.update(
-                    {
-                        "Exit Time": current_date,
-                        "Type": "Loss",
-                        "Return": loss_pct,
-                        "Exit_Reason": "SL",
-                    }
-                )
-                closed_trades.append(trade)
-
+                touch = True
+                exit_reason = Reason.SL
+                exit_price = trade["lower_barrier"]
             elif current_high >= trade["upper_barrier"]:
-                profit_pct = (trade["upper_barrier"] - trade["entry_price"]) / trade[
-                    "entry_price"
-                ] - fee
-                trade.update(
-                    {
-                        "Exit Time": current_date,
-                        "Type": "Win",
-                        "Return": profit_pct,
-                        "Exit_Reason": "TP",
-                    }
-                )
-                closed_trades.append(trade)
-
+                touch = True
+                exit_reason = Reason.TP
+                exit_price = trade["upper_barrier"]
             elif i >= trade["vertical_barrier_idx"]:
-                return_pct = (current_close - trade["entry_price"]) / trade[
-                    "entry_price"
-                ] - fee
-                trade_type = "Win" if return_pct > 0 else "Loss"
+                touch = True
+                exit_reason = Reason.TS
+                exit_price = current_close
+            else:
+                remaining_trades.append(trade)
+
+            if touch:
+                return_pct = net_return(trade["entry_price"], exit_price, fee_per_side)
+                trade_type = Result.WIN if return_pct > 0 else Result.LOSS
                 trade.update(
                     {
                         "Exit Time": current_date,
                         "Type": trade_type,
                         "Return": return_pct,
-                        "Exit_Reason": "Time_Stop",
+                        "Exit_Reason": exit_reason,
                     }
                 )
                 closed_trades.append(trade)
-
-            else:
-                remaining_trades.append(trade)
 
         active_trades = remaining_trades
 
