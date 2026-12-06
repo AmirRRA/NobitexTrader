@@ -23,7 +23,7 @@ This is a blameless review. The aim is to explain the result with evidence and f
 |---|---|
 | Market | USDT/IRT spot, long only |
 | Timeframe | 15 minutes |
-| Training data | MetaTrader export of USDT/IRT 15m candles (`src/main.py`) |
+| Training data | MetaTrader export of USDT/IRT 15m candles from a forex broker's server (probably Alpari or AMarkets; exact source not recorded), not Nobitex (`src/main.py`) |
 | Live data | Nobitex public UDF candles, last 300 bars per cycle (`live_trade/datafetcher.py`) |
 | Features | 45: candle shape, log returns, RSI and EMA/ATR derivatives, pivot divergence flags, gap and calendar features |
 | Label | Triple barrier: take-profit 2 x ATR(14), stop-loss 1 x ATR(14), time stop 48 bars (12 hours). Label 1 if the take-profit is hit first. |
@@ -41,7 +41,7 @@ Paper-trading results from the wallet state files:
 | A | 2026-05-15 to 2026-05-30 | 21 | 4 (19%) | -37,390 | -0.09% |
 | B | 2026-05-30 to 2026-06-13 | 433 | 78 (18%) | -855,875 | -2.14% |
 
-Run B ended with 13 positions still open. Run A's file name suggests a decision threshold of 0.65; the configuration of run B was not recorded (see section 6).
+Run B ended with 13 positions still open. Run A used a decision threshold of 0.65. Run B's threshold was not recorded; from memory it was 0.80 or 0.90. That is inconsistent with run B producing 20 times more trades per day than run A, so the model or features probably changed between runs as well (see section 6).
 
 Per trade, run B lost on average 1,977 IRT on stakes of about 325,000 to 400,000 IRT, or about **-0.5%**. The paper wallet charges 0.25% on entry and 0.25% on exit, so a round trip costs about **0.50%**. In other words, **the strategy's gross edge was about zero**, and the result is the fees.
 
@@ -72,7 +72,7 @@ The live pipeline (`live_trade/featureengineer.py`) re-implements feature engine
 1. **Six features are never computed live and are filled with 0**: `was_missing`, `candles_since_gap`, `gap_distance_norm`, `hour`, `day_of_week`, `is_weekend`. They come from `process_episodes`, which only the training script calls. `FeatureEngineer.prepare_data` fills missing expected columns with 0. So every live bar looked to the model like Monday 00:00, right after a data gap.
 2. **The 5-bar shift is not applied live.** Training calls `fix_data_leakage`, which shifts the pivot and divergence columns (22 of the 45 model features) forward by 5 bars. The live pipeline does not.
 3. **The 23 divergence features are always empty at the live prediction bar.** `calculate_pivot_features` writes each pivot 5 rows *before* the extremum (see RC4). The highest row that can receive a pivot is therefore `n - 6`. The bot predicts on row `n - 2`, the last closed candle, so its 20 divergence flags are always `False` and its 3 divergence slopes are always 0.
-4. **Different data sources.** The model was trained on a MetaTrader export and served on Nobitex candles. Prices, gaps and timestamps (server timezone vs UTC/Tehran) are not guaranteed to match.
+4. **Different markets.** The model was trained on a forex broker's USDT/IRT quote stream (MetaTrader export) and served on Nobitex exchange candles. These are different price processes: a broker's synthetic quote vs an exchange order book, with different gaps, ranges and timestamps (broker server time vs UTC/Tehran).
 
 **Effect.** In live trading, 29 of the 45 features were constants. The model was effectively running on 16 features in combinations it had not seen in training.
 
@@ -108,7 +108,7 @@ The live pipeline (`live_trade/featureengineer.py`) re-implements feature engine
 - **No cost check.** Fees were not compared with the expected gross profit per trade or with the exchange's fee schedule.
 - **No feature parity test.** Nobody compared the live feature vector with the offline one computed on the same candles. A single comparison would have shown 29 constant features.
 - **No honest hold-out.** Tuning and evaluation used the same data, and walk-forward validation was not run.
-- **No experiment tracking.** The backtest report behind the go-live decision was not saved. Run B's threshold was not recorded. The saved feature list (`feature_columns.pkl`) does not match what the current code produces (for example `zscore_price_24` and `shadow_imbalance` are produced but absent), so the deployed model came from an earlier code version that is not identifiable.
+- **No experiment tracking.** The backtest report behind the go-live decision was not saved. Run B's threshold was not recorded, and the remembered value cannot explain its trade count. The training data source was not recorded either. The saved feature list (`feature_columns.pkl`) does not match what the current code produces (for example `zscore_price_24` and `shadow_imbalance` are produced but absent), so the deployed model came from an earlier code version that is not identifiable.
 - **No shadow comparison of fills.** Paper exits were never compared with the backtest's assumed exit prices.
 
 ## 7. Lessons
