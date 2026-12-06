@@ -1,0 +1,11 @@
+# data and artifacts are not published
+data/
+*.pkl
+*.log
+wallet*.json
+mlruns/
+# python
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/

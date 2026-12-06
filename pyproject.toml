@@ -1,0 +1,20 @@
+[project]
+name = "nobitextrader"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "jdatetime>=5.2.0",
+    "lightgbm>=4.6.0",
+    "matplotlib>=3.10.9",
+    "optuna>=4.8.0",
+    "pandas<3.0",
+    "pandas-ta>=0.4.71b0",
+    "plotly>=6.7.0",
+    "requests>=2.33.1",
+    "scikit-learn>=1.8.0",
+    "scipy>=1.17.1",
+    "vectorbt>=1.0.0",
+    "xgboost>=3.2.0",
+]
