@@ -99,11 +99,15 @@ def run_tbm_backtest_concurrent(
     fee_per_side=0.0025,
     initial_capital=10000.0,
     position_size=1000.0,
+    verbose=True,
 ):
     """
     TBM backtest execution with the ability to open multiple positions simultaneously.
     Each signal creates an independent position with its own TP, SL and Time Stop.
     Combined with advanced MT5-style reporting.
+
+    Returns (metrics, trades_df). metrics is a dict of the report values; returns
+    are fractions of the position size (0.01 = 1%). verbose=False skips printing.
     """
     opens = df["open"].values
     highs = df["high"].values
@@ -172,8 +176,9 @@ def run_tbm_backtest_concurrent(
     trades_df = pd.DataFrame(closed_trades)
 
     if trades_df.empty:
-        print("No closed deals found.")
-        return trades_df
+        if verbose:
+            print("No closed deals found.")
+        return {"total_trades": 0}, trades_df
 
     trades_df = trades_df.sort_values("Entry Time").reset_index(drop=True)
 
@@ -237,41 +242,71 @@ def run_tbm_backtest_concurrent(
     )
     total_return_sum_pct = trades_df["Return"].sum() * 10
 
-    # ---------------------------------------------------------
-    # Printing Report
-    # ---------------------------------------------------------
+    exit_reasons = {
+        str(reason): int(count)
+        for reason, count in trades_df["Exit_Reason"].value_counts().items()
+    }
+
+    metrics = {
+        "initial_capital": initial_capital,
+        "net_profit": net_profit,
+        "total_return_pct": total_return_sum_pct,
+        "gross_profit": gross_profit,
+        "gross_loss": -gross_loss,
+        "profit_factor": profit_factor,
+        "expected_payoff": expected_payoff,
+        "recovery_factor": recovery_factor,
+        "total_trades": total_trades,
+        "win_rate_pct": win_rate,
+        "winning_trades": total_wins,
+        "losing_trades": total_losses,
+        "avg_return": trades_df["Return"].mean(),
+        "avg_win": avg_win,
+        "avg_loss": -avg_loss,
+        "risk_reward_ratio": risk_reward_ratio,
+        "max_consecutive_wins": max_consecutive_wins,
+        "max_consecutive_losses": max_consecutive_losses,
+        "max_drawdown": max_drawdown_value,
+        "max_drawdown_pct": max_drawdown_pct,
+        "exit_reasons": exit_reasons,
+    }
+
+    if verbose:
+        print_backtest_report(metrics)
+
+    return metrics, trades_df
+
+
+def print_backtest_report(m):
+    """Print the MT5-style report for a metrics dict from run_tbm_backtest_concurrent."""
     print("=" * 55)
     print("📊 Advanced Backtest Report (MT5 Style)")
     print("=" * 55)
-    print(f"Initial Deposit:        {initial_capital:.2f}")
+    print(f"Initial Deposit:        {m['initial_capital']:.2f}")
     print(
-        f"Total Net Profit:       {net_profit:.2f} (Total Return: {total_return_sum_pct:.2f}%)"
+        f"Total Net Profit:       {m['net_profit']:.2f} (Total Return: {m['total_return_pct']:.2f}%)"
     )
-    print(f"Gross Profit:           {gross_profit:.2f}")
-    print(f"Gross Loss:             {-gross_loss:.2f}")
-    print(f"Profit Factor:          {profit_factor:.2f}")
-    print(f"Expected Payoff:        {expected_payoff:.2f}")
-    print(f"Recovery Factor:        {recovery_factor:.2f}")
+    print(f"Gross Profit:           {m['gross_profit']:.2f}")
+    print(f"Gross Loss:             {m['gross_loss']:.2f}")
+    print(f"Profit Factor:          {m['profit_factor']:.2f}")
+    print(f"Expected Payoff:        {m['expected_payoff']:.2f}")
+    print(f"Recovery Factor:        {m['recovery_factor']:.2f}")
     print("-" * 55)
-    print(f"Total Trades:           {total_trades}")
-    print(f"Win Rate:               {win_rate:.2f}%")
-    print(f"Winning Trades:         {total_wins}")
-    print(f"Losing Trades:          {total_losses}")
+    print(f"Total Trades:           {m['total_trades']}")
+    print(f"Win Rate:               {m['win_rate_pct']:.2f}%")
+    print(f"Winning Trades:         {m['winning_trades']}")
+    print(f"Losing Trades:          {m['losing_trades']}")
     print("-" * 55)
-    print(f"Average Profit Trade:   {avg_win:.2f}")
-    print(f"Average Loss Trade:     {-avg_loss:.2f}")
-    print(f"Risk/Reward Ratio:      {risk_reward_ratio:.2f}")
-    print(f"Max Consecutive Wins:   {max_consecutive_wins}")
-    print(f"Max Consecutive Losses: {max_consecutive_losses}")
+    print(f"Average Profit Trade:   {m['avg_win']:.2f}")
+    print(f"Average Loss Trade:     {m['avg_loss']:.2f}")
+    print(f"Risk/Reward Ratio:      {m['risk_reward_ratio']:.2f}")
+    print(f"Max Consecutive Wins:   {m['max_consecutive_wins']}")
+    print(f"Max Consecutive Losses: {m['max_consecutive_losses']}")
     print("-" * 55)
-    print(f"Maximal Drawdown (Val): {max_drawdown_value:.2f}")
-    print(f"Maximal Drawdown (%):   {max_drawdown_pct:.2f}%")
+    print(f"Maximal Drawdown (Val): {m['max_drawdown']:.2f}")
+    print(f"Maximal Drawdown (%):   {m['max_drawdown_pct']:.2f}%")
     print("=" * 55)
-
-    exit_reasons = trades_df["Exit_Reason"].value_counts().to_dict()
     print("Exit Reasons Breakdown:")
-    for reason, count in exit_reasons.items():
+    for reason, count in m["exit_reasons"].items():
         print(f"  - {reason}: {count} trades")
     print("=" * 55)
-
-    return trades_df
