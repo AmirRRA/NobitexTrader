@@ -5,7 +5,7 @@
 | Status | Root causes identified. RC1 and RC2 measured (section 3); the others not yet (see Action items). |
 | Code analysed | tag [`v0-as-run`](../../tree/v0-as-run) |
 | Paper trading | 2026-05-15 to 2026-06-13, Nobitex USDT/IRT, 15-minute candles |
-| Last updated | 2026-12-07 |
+| Last updated | 2026-12-08 |
 
 ## 1. Summary
 
@@ -125,7 +125,7 @@ The live pipeline (`live_trade/featureengineer.py`) re-implements feature engine
 - **No cost check.** Fees were not compared with the expected gross profit per trade or with the exchange's fee schedule.
 - **No feature parity test.** Nobody compared the live feature vector with the offline one computed on the same candles. A single comparison would have shown 29 constant features.
 - **No honest hold-out.** Tuning and evaluation used the same data, and walk-forward validation was not run.
-- **No experiment tracking.** The backtest report behind the go-live decision was not saved. Run B's threshold was not recorded, and the remembered value cannot explain its trade count. The training data source was not recorded either. The saved feature list (`feature_columns.pkl`) does not match what the current code produces (for example `zscore_price_24` and `shadow_imbalance` are produced but absent), so the deployed model came from an earlier code version that is not identifiable.
+- **No experiment tracking.** The backtest report behind the go-live decision was not saved. Run B's threshold was not recorded, and the remembered value cannot explain its trade count. The training data source was not recorded either. The saved feature list (`feature_columns.pkl`) does not match what the current code produces (for example `zscore_price_24` and `shadow_imbalance` are produced but absent), so the deployed model came from an earlier code version that is not identifiable. The prepared training file (`data/MThistory_USDTIRT.csv`, dated 2026-05-04) also came from an earlier version of `prepare_data_mt.py`: it stores timestamps in seconds and lacks columns the current code adds. Regenerating it with the current code gives millisecond timestamps, and `main.py` then fails (`OutOfBoundsDatetime`). The backtest in section 3 can only be reproduced with the archived file.
 - **No shadow comparison of fills.** Paper exits were never compared with the backtest's assumed exit prices.
 
 ## 7. Lessons
