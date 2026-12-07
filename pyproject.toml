@@ -18,3 +18,8 @@ dependencies = [
     "vectorbt>=1.0.0",
     "xgboost>=3.2.0",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
