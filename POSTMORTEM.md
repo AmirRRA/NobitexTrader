@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Root causes identified. RC1 and RC2 measured (section 3); the others not yet (see Action items). |
+| Status | Root causes identified. RC1 and RC2 measured; random-entry baseline in place to measure the others (section 3). |
 | Code analysed | tag [`v0-as-run`](../../tree/v0-as-run) |
 | Paper trading | 2026-05-15 to 2026-06-13, Nobitex USDT/IRT, 15-minute candles |
 | Last updated | 2026-12-08 |
@@ -61,7 +61,9 @@ The original backtest report was not saved (section 6). The as-run code uses fix
 - **At least 547 of the 832 take-profit exits lose money after fees.** This measures RC2: two thirds of the trades labelled "profit" are losers.
 - The change was predicted before the run: 1,605 trades times about 4.5 of extra fees each gives -7,200. The measured change was -7,224.
 - The backtest still shows a gross edge of about +0.14% per trade, while paper trading showed about zero. The remaining gap is consistent with RC3, RC4 and the fill model, and is measured by the later action items.
-- Over the test episode USDT/IRT rose about 16% (143,750 to 166,970). A long-only strategy collects part of this drift, so the gross edge must be compared with a buy-and-hold benchmark before it is called an edge.
+- Over the test episode USDT/IRT rose 16.2% (buy and hold, before fees). A long-only strategy collects part of this drift, so the model was compared with random entries (commit `a3c6076`): the model's signals were shuffled 100 times, keeping the same number of trades, barriers and period. Random entries made **+0.032%** gross per trade (std 0.010%), which is the drift. The model made **+0.139%**, and none of the 100 random runs reached it (about 10 standard deviations above the random mean).
+- So in the backtest the model's entry timing is far better than chance, while in paper trading its gross edge was about zero. RC4 (look-ahead) and RC5 (test set used for early stopping and tuning) inflate the backtest; RC3 (serving skew) removes the signal live. Re-running this baseline after each fix measures how much of the timing edge each cause explains (action items 3 to 6).
+- Even taken at face value, +0.139% gross per trade is far below the 0.5% round-trip cost.
 - Replaying the paper period itself needs Nobitex candles through the training feature pipeline, which depends on action item 6.
 
 ## 4. Root causes
