@@ -27,6 +27,7 @@ from trade import (
     apply_triple_barrier,
     run_tbm_backtest_concurrent,
 )
+from baseline import monte_carlo_baseline
 
 # from visualizer import draw_on_chart
 
@@ -163,6 +164,12 @@ def main():
         sl_mult=1.0,
         max_bars=48,
     )
+
+    baseline = monte_carlo_baseline(backtest_df)
+    for key, value in baseline.items():
+        print(f"{key}: {value:.5f}")
+    buy_hold = backtest_df["close"].iloc[-1] / backtest_df["open"].iloc[0] - 1
+    print(f"buy_and_hold_return: {buy_hold:.4f}")
 
     joblib.dump(trained_model, "trading_model.pkl")
     feature_columns = df.drop(columns=[TARGET_COL, "episode"]).columns.tolist()
