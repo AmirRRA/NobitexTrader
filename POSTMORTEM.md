@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Root causes identified. RC1, RC2 and RC4 measured (section 3); RC3 and RC5 not yet. |
+| Status | Root causes identified. RC1, RC2, RC4 and RC5 measured (section 3); RC3 and the change of market not yet. |
 | Code analysed | tag [`v0-as-run`](../../tree/v0-as-run) |
 | Paper trading | 2026-05-15 to 2026-06-13, Nobitex USDT/IRT, 15-minute candles |
 | Last updated | 2026-12-08 |
@@ -77,6 +77,29 @@ Commit `ab5621f` stores each pivot at the bar where it is confirmed, with the pr
 | Above random entries (+0.032%) | +0.107% | +0.084% |
 
 Removing the look-ahead cut the backtest's timing edge over random entries by about a fifth. The rest, still about 8 standard deviations above random, is not explained by RC4. It is still measured on a test set that chose the early-stopping round (RC5), and it still has to survive RC3 and the change of market (broker data in training, Nobitex in paper trading).
+
+### Validation set and purge (action item 5, first part)
+
+Commit `b8cede4` splits the pre-test rows in time order: the last 20% become a validation set for early stopping and the threshold table, and the test episode is only scored. The last 48 rows before each boundary are dropped (purge), because their triple-barrier labels look into the next set.
+
+| Test episode, threshold 0.65 | Test used for selection | Validation + purge |
+|---|---|---|
+| ROC-AUC on test | 0.613 | 0.599 (validation: 0.638) |
+| Trades | 1,479 | 1,633 |
+| Gross return per trade | +0.116% | +0.098% |
+| Above random entries (+0.032%) | +0.084% | +0.066% |
+
+Summary of the backtest's timing edge over random entries:
+
+| Stage | Edge per trade |
+|---|---|
+| As run | +0.107% |
+| Look-ahead fixed (RC4) | +0.084% |
+| Validation set and purge (RC5) | +0.066% |
+
+RC4 and RC5 together explain about 40% of the backtest edge. The rest is still about 6 standard deviations above random entries on the broker's data. The LightGBM hyperparameters were originally tuned on the test set and have not been re-tuned, and the result covers a single test period; walk-forward validation is the second part of action item 5.
+
+Paper trading on Nobitex showed a gross edge of about zero. With RC4 and RC5 measured, the remaining explanations are RC3 (live features) and the change of market (broker quotes in training, Nobitex candles live). Action item 6 tests both.
 - Replaying the paper period itself needs Nobitex candles through the training feature pipeline, which depends on action item 6.
 
 ## 4. Root causes
@@ -140,7 +163,7 @@ The live pipeline (`live_trade/featureengineer.py`) re-implements feature engine
 - **No cost check.** Fees were not compared with the expected gross profit per trade or with the exchange's fee schedule.
 - **No feature parity test.** Nobody compared the live feature vector with the offline one computed on the same candles. A single comparison would have shown 29 constant features.
 - **No honest hold-out.** Tuning and evaluation used the same data, and walk-forward validation was not run.
-- **No experiment tracking.** The backtest report behind the go-live decision was not saved. Run B's threshold was not recorded, and the remembered value cannot explain its trade count. The training data source was not recorded either. The saved feature list (`feature_columns.pkl`) does not match what the current code produces (for example `zscore_price_24` and `shadow_imbalance` are produced but absent), so the deployed model came from an earlier code version that is not identifiable. The prepared training file (`data/MThistory_USDTIRT.csv`, dated 2026-05-04) also came from an earlier version of `prepare_data_mt.py`: it stores timestamps in seconds and lacks columns the current code adds. Regenerating it with the current code gives millisecond timestamps, and `main.py` then fails (`OutOfBoundsDatetime`). The backtest in section 3 can only be reproduced with the archived file.
+- **No experiment tracking.** The backtest report behind the go-live decision was not saved. Run B's threshold was not recorded, and the remembered value cannot explain its trade count. The training data source was not recorded either. The saved feature list (`feature_columns.pkl`) does not match what the current code produces (for example `zscore_price_24` and `shadow_imbalance` are produced but absent), so the deployed model came from an earlier code version that is not identifiable. The prepared training file (`data/MThistory_USDTIRT.csv`, dated 2026-05-04) also came from an earlier version of `prepare_data_mt.py`: it stores timestamps in seconds and lacks columns the current code adds. Regenerating it with the current code gives millisecond timestamps, and `main.py` then fails (`OutOfBoundsDatetime`). The backtest in section 3 could only be reproduced with the archived file. Since commit `e80125d`, training reads the MetaTrader export directly through the shared feature pipeline, which reproduces the archived file exactly, and the intermediate file is no longer used.
 - **No shadow comparison of fills.** Paper exits were never compared with the backtest's assumed exit prices.
 
 ## 7. Lessons
@@ -161,8 +184,8 @@ The live pipeline (`live_trade/featureengineer.py`) re-implements feature engine
 | 2 | Define labels on net returns (barriers net of round-trip costs) | Effect of RC2 | Open |
 | 3 | Fix pivot placement so pivots appear at `p + order`; add a truncation test for look-ahead | Effect of RC4 | Done (`ab5621f`) |
 | 4 | Re-evaluate with the fixed features and compare with the original offline metrics | Size of the look-ahead inflation | Done (section 3): AUC 0.632 to 0.613, edge over random 0.107% to 0.084% per trade |
-| 5 | Split train / validation / test; tune and early-stop on validation only; add purge and embargo; run walk-forward | Honest out-of-sample performance (RC5) | Open |
-| 6 | Share one feature pipeline between training and live; add a parity test on identical candles | RC3 | Open |
+| 5 | Split train / validation / test; tune and early-stop on validation only; add purge and embargo; run walk-forward | Honest out-of-sample performance (RC5) | Partly done (`b8cede4`, section 3); walk-forward and re-tuning open |
+| 6 | Share one feature pipeline between training and live; add a parity test on identical candles | RC3 | In progress: shared pipeline `e80125d`; parity test and Nobitex replay open |
 | 7 | Exposure cap (max concurrent positions / max inventory) | Clustered losses | Open |
 | 8 | Experiment tracking (MLflow): code, data, parameters, metrics per run | Reproducibility | Open |
 | 9 | Publish paper-wallet records and an analysis script under `results/` | Section 3 reproducible from the repo | Open |
