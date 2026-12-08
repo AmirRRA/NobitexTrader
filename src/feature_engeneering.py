@@ -222,63 +222,6 @@ def add_advanced_divergence_features(df: DataFrame) -> DataFrame:
     return df
 
 
-def fix_data_leakage(df: DataFrame, right_bars: int):
-    """
-    Shifting forward-looking features to prevent data leaks.
-    """
-    columns_to_shift = [
-        "is_pivot_high",
-        "pivot_high_val",
-        "is_pivot_low",
-        "pivot_low_val",
-        "is_pivot_rsi_high",
-        "pivot_rsi_high_val",
-        "is_pivot_rsi_low",
-        "pivot_rsi_low_val",
-        "prev_pivot_low_idx",
-        "prev_pivot_low_val",
-        "prev_pivot_rsi_low_val",
-        "prev_pivot_high_idx",
-        "prev_pivot_high_val",
-        "prev_pivot_rsi_high_val",
-        "reg_bullish_div_lag_1",
-        "hidden_bullish_div_lag_1",
-        "reg_bearish_div_lag_1",
-        "hidden_bearish_div_lag_1",
-        "reg_bullish_div_lag_2",
-        "hidden_bullish_div_lag_2",
-        "reg_bearish_div_lag_2",
-        "hidden_bearish_div_lag_2",
-        "reg_bullish_div_lag_3",
-        "hidden_bullish_div_lag_3",
-        "reg_bearish_div_lag_3",
-        "hidden_bearish_div_lag_3",
-        "reg_bullish_div_lag_4",
-        "hidden_bullish_div_lag_4",
-        "reg_bearish_div_lag_4",
-        "hidden_bearish_div_lag_4",
-        "reg_bullish_div_lag_5",
-        "hidden_bullish_div_lag_5",
-        "reg_bearish_div_lag_5",
-        "hidden_bearish_div_lag_5",
-        "total_reg_bullish_divs",
-        "total_hidden_bullish_divs",
-        "total_reg_bearish_divs",
-        "total_hidden_bearish_divs",
-        "candles_since_prev_low",
-        "candles_since_prev_high",
-        "div_price_slope",
-        "div_rsi_slope",
-        "div_strength_ratio",
-        "pivot_prominence",
-    ]
-
-    existing_cols_to_shift = [col for col in columns_to_shift if col in df.columns]
-    df[existing_cols_to_shift] = df[existing_cols_to_shift].shift(right_bars)
-
-    return df
-
-
 def remove_Non_stationary_columns(df: DataFrame):
     columns_to_drop_from_features = [
         "datetime",

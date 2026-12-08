@@ -90,14 +90,19 @@ def calculate_pivot_features(df: DataFrame, high_col: str, low_col: str, rsi_col
         pd.DataFrame: DataFrame with new pivot features.
     """
     df = df.copy()
+    n = len(df)
 
     # --- 1. Find Pivot Indices using Scipy ---
     highs_idx = argrelextrema(df[high_col].values, greater_equal, order=order)[0]
     lows_idx = argrelextrema(df[low_col].values, less_equal, order=order)[0]
 
-    # Adjust indices to avoid look-ahead bias by shifting them back
-    high_pivots = df.index[highs_idx - lookback]
-    low_pivots = df.index[lows_idx - lookback]
+    # A pivot at bar p is confirmed only at bar p + order; drop pivots not yet confirmed
+    highs_idx = highs_idx[highs_idx + order < n]
+    lows_idx = lows_idx[lows_idx + order < n]
+
+    # Place each pivot on the bar where it becomes known
+    high_pivots = df.index[highs_idx + order]
+    low_pivots = df.index[lows_idx + order]
 
     # --- 2. Initialize Pivot Columns ---
     pivot_cols = {
@@ -111,15 +116,15 @@ def calculate_pivot_features(df: DataFrame, high_col: str, low_col: str, rsi_col
 
     # --- 3. Populate Pivot Information at Pivot Locations ---
     df.loc[high_pivots, 'is_pivot_high'] = True
-    df.loc[high_pivots, 'pivot_high_val'] = df.loc[high_pivots, high_col]
+    df.loc[high_pivots, 'pivot_high_val'] = df[high_col].values[highs_idx]
     df.loc[low_pivots, 'is_pivot_low'] = True
-    df.loc[low_pivots, 'pivot_low_val'] = df.loc[low_pivots, low_col]
+    df.loc[low_pivots, 'pivot_low_val'] = df[low_col].values[lows_idx]
 
     # For RSI pivots, we check the same locations as price pivots
     df.loc[high_pivots, 'is_pivot_rsi_high'] = True
-    df.loc[high_pivots, 'pivot_rsi_high_val'] = df.loc[high_pivots, rsi_col]
+    df.loc[high_pivots, 'pivot_rsi_high_val'] = df[rsi_col].values[highs_idx]
     df.loc[low_pivots, 'is_pivot_rsi_low'] = True
-    df.loc[low_pivots, 'pivot_rsi_low_val'] = df.loc[low_pivots, rsi_col]
+    df.loc[low_pivots, 'pivot_rsi_low_val'] = df[rsi_col].values[lows_idx]
 
     # --- 4. Calculate Previous Pivot Information (NEW SECTION) ---
     # This section is crucial for divergence calculation

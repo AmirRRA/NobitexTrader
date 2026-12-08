@@ -8,7 +8,6 @@ from numpy import isinf, number
 from commons.prepare_data_mt import prepare_raw_data
 from feature_engeneering import (
     add_advanced_divergence_features,
-    fix_data_leakage,
     process_episodes,
     remove_Non_stationary_columns,
     save_final_output,
@@ -73,7 +72,6 @@ def main():
     # draw_on_chart(plot_df, ["rsi_14"], 1)
 
     print("\nPreparing data for the model...")
-    df = fix_data_leakage(df, LOOKBACK)
     df = remove_Non_stationary_columns(df)
     df = df.iloc[250:].copy()
     save_final_output(df)
