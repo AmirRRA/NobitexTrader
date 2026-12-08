@@ -1,24 +1,13 @@
 from pathlib import Path
-from time import sleep
 
 import joblib
-import pandas as pd
 from numpy import isinf, number
 
-from commons.prepare_data_mt import prepare_raw_data
 from feature_engeneering import (
-    add_advanced_divergence_features,
-    process_episodes,
     remove_Non_stationary_columns,
     save_final_output,
 )
-from indicators import (
-    calculate_atr_features,
-    calculate_ema_features,
-    calculate_multi_divergence_features,
-    calculate_pivot_features,
-    calculate_rsi_features,
-)
+from features import build_features, load_metatrader_csv
 from model import (  # , optimize_lgbm, analyze_feature_importance, walk_forward_validation
     train_and_evaluate_lgbm,
 )
@@ -32,8 +21,6 @@ from baseline import monte_carlo_baseline
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 data_input: Path = DATA_DIR / "USDTIRT" / "meta-trader" / "USDTIRT-15.csv"
-data_output: Path = DATA_DIR / "MThistory_USDTIRT.csv"
-LOOKBACK: int = 5
 CUT_EPISODE: int = 7
 TARGET_COL: str = "target_tbm"
 THRESHOLD: float = 0.65
@@ -41,28 +28,9 @@ MAX_BARS = 48
 
 
 def main():
-    if not Path(data_output).exists():
-        prepare_raw_data(data_input, data_output)
-        sleep(0.5)
-
-    df = pd.read_csv(data_output)
-    df = process_episodes(df, split_thresh="12h", out_dir=str(DATA_DIR / "episode"))
-    df["datetime"] = pd.to_datetime(df["timestamp"], unit="s")
-
-    print("caculate Indicators...")
-    df = calculate_rsi_features(df, column="close", period=14)
-    df = calculate_ema_features(df, column="close")
-    df = calculate_atr_features(df)
-    df = calculate_pivot_features(
-        df,
-        high_col="high",
-        low_col="low",
-        rsi_col="rsi_14",
-        lookback=LOOKBACK,
-        order=LOOKBACK,
-    )
-    df = calculate_multi_divergence_features(df, max_lookback_pivots=LOOKBACK)
-    df = add_advanced_divergence_features(df)
+    print("Building features...")
+    candles = load_metatrader_csv(data_input)
+    df = build_features(candles, episode_dir=str(DATA_DIR / "episode"))
     backtest_df = df[df["episode"] >= CUT_EPISODE].copy()
     df = apply_triple_barrier(
         df, vol_col="atr_14", tp_mult=2.0, sl_mult=1.0, max_bars=MAX_BARS

@@ -2,7 +2,6 @@ import time
 import logging
 import requests
 from pandas import DataFrame, to_datetime, to_numeric
-from numpy import nan, where, log
 
 logger = logging.getLogger(__name__)
 
@@ -35,50 +34,6 @@ class DataFetcher:
             )
 
         self.resolution = self.resolution_map[self.timeframe]
-
-    def _add_base_features(
-        self, df: DataFrame, use_log_returns: bool = True
-    ) -> DataFrame:
-        """
-        محاسبه ویژگی‌های پایه (کندل، بازدهی و ...) روی دیتافریم
-        """
-        # در صورت نیاز به حذف volume (طبق کد اصلی شما):
-        if "volume" in df.columns:
-            df = df.drop(columns=["volume"])
-
-        # Add candle structure
-        df["body"] = df["close"] - df["open"]
-        df["range"] = df["high"] - df["low"]
-        df["upper_shadow"] = df["high"] - df[["open", "close"]].max(axis=1)
-        df["lower_shadow"] = df[["open", "close"]].min(axis=1) - df["low"]
-
-        total_shadow = df["upper_shadow"] + df["lower_shadow"]
-        df["shadow_imbalance"] = where(
-            total_shadow == 0,
-            0,
-            (df["upper_shadow"] - df["lower_shadow"]) / total_shadow,
-        )
-
-        df["body_to_range_ratio"] = df["body"] / df["range"].replace(0, nan)
-
-        rolling_mean_24 = df["close"].rolling(window=24).mean()
-        rolling_std_24 = df["close"].rolling(window=24).std()
-        df["zscore_price_24"] = (df["close"] - rolling_mean_24) / rolling_std_24
-
-        df["price_slope_4"] = (df["close"] - df["close"].shift(4)) / 4
-        df["price_slope_12"] = (df["close"] - df["close"].shift(12)) / 12
-        df["curvature_price"] = df["close"].diff().diff()
-
-        if use_log_returns:
-            df["log_return_1"] = log(df["close"] / df["close"].shift(1))
-            df["log_return_4"] = log(df["close"] / df["close"].shift(4))
-            df["log_return_12"] = log(df["close"] / df["close"].shift(12))
-            df["log_return_24"] = log(df["close"] / df["close"].shift(24))
-
-        # ردیف‌های اول که به دلیل shift و rolling مقدار NaN گرفته‌اند را حذف می‌کنیم
-        # چون در حالت لایو ۵۰۰ کندل می‌گیریم، حذف ۲۰-۳۰ کندل اول مشکلی برای کندل آخر (لایو) ایجاد نمی‌کند
-        df = df.dropna().reset_index(drop=True)
-        return df
 
     def fetch_recent_candles(self, limit=500) -> DataFrame:
         """
@@ -128,8 +83,6 @@ class DataFetcher:
 
                 numeric_cols = ["open", "high", "low", "close", "volume"]
                 df[numeric_cols] = df[numeric_cols].apply(to_numeric)
-
-                df = self._add_base_features(df)
 
                 logging.info(f"Successfully fetched {len(df)} candles.")
                 return df

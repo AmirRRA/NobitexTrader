@@ -6,7 +6,7 @@ from pandas import DataFrame, Timedelta, concat, to_datetime, Series
 
 
 def process_episodes(
-    df: DataFrame, timeframe="15min", split_thresh="1D", out_dir="episodes"
+    df: DataFrame, timeframe="15min", split_thresh="1D", out_dir=None
 ) -> DataFrame:
     """
     Split data into episodes based on large gaps, resample to timeframe,
@@ -20,8 +20,8 @@ def process_episodes(
         Resampling frequency (e.g., "15min", "1H")
     split_thresh : str
         Threshold for splitting episodes (e.g., "1D")
-    out_dir : str
-        Directory to save episode CSVs
+    out_dir : str or None
+        Directory to save episode CSVs; None saves nothing
 
     Returns:
     --------
@@ -29,7 +29,8 @@ def process_episodes(
         Combined dataframe with all episodes
     """
     # Create output directory
-    makedirs(out_dir, exist_ok=True)
+    if out_dir is not None:
+        makedirs(out_dir, exist_ok=True)
 
     # Ensure datetime is parsed and sorted
     df = df.copy()
@@ -90,7 +91,8 @@ def process_episodes(
         ep_df["episode"] = ep_id
 
         # Save episode
-        ep_df.to_csv(f"{out_dir}/episode_{ep_id}.csv", index=False)
+        if out_dir is not None:
+            ep_df.to_csv(f"{out_dir}/episode_{ep_id}.csv", index=False)
         processed_episodes.append(ep_df)
 
     # Combine all episodes

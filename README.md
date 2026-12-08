@@ -32,10 +32,12 @@ MetaTrader / Nobitex candles
 |---|---|
 | `src/main.py` | Training and backtest entry point |
 | `src/commons/get_data.py` | Download full candle history from the Nobitex UDF API |
-| `src/commons/prepare_data_mt.py` | Convert a MetaTrader CSV export and add candle features |
+| `src/features.py` | Feature pipeline shared by training and the live bot |
 | `src/indicators.py`, `src/feature_engeneering.py` | Feature engineering |
 | `src/model.py` | LightGBM training, Optuna search, threshold analysis, walk-forward validation |
 | `src/trade.py` | Triple-barrier labelling and backtest |
+| `src/baseline.py` | Random-entry baseline (permutation test) for the backtest |
+| `tests/` | Look-ahead (truncation) tests |
 | `live_trade/` | Data fetcher, live feature engineering, paper wallet, trading loop |
 
 ## Running
@@ -46,6 +48,7 @@ Requires Python 3.13 and [uv](https://docs.astral.sh/uv/).
 uv sync
 uv run python src/commons/get_data.py   # downloads Nobitex history into data/
 uv run python src/main.py               # expects a MetaTrader export at data/USDTIRT/meta-trader/USDTIRT-15.csv
+uv run pytest -q
 ```
 
 Data files, trained models and wallet states are not part of the repository.
