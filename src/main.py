@@ -37,6 +37,7 @@ LOOKBACK: int = 5
 CUT_EPISODE: int = 7
 TARGET_COL: str = "target_tbm"
 THRESHOLD: float = 0.65
+MAX_BARS = 48
 
 
 def main():
@@ -64,7 +65,7 @@ def main():
     df = add_advanced_divergence_features(df)
     backtest_df = df[df["episode"] >= CUT_EPISODE].copy()
     df = apply_triple_barrier(
-        df, vol_col="atr_14", tp_mult=2.0, sl_mult=1.0, max_bars=48
+        df, vol_col="atr_14", tp_mult=2.0, sl_mult=1.0, max_bars=MAX_BARS
     )  # 12h
 
     # print("Drawing on chart...")
@@ -85,34 +86,32 @@ def main():
     print("\nTarget Variable Distribution (%):")
     print(target_distribution)
 
-    # Most isolation and testing with episodes
-    unique_episodes = sorted(df["episode"].unique())
-    print(f"\nAvailable episodes: {unique_episodes}")
-    train_episodes = unique_episodes[:CUT_EPISODE]
-    test_episodes = unique_episodes[CUT_EPISODE:]
-    print(f"Training episodes: {train_episodes}")
-    print(f"Test episodes: {test_episodes}")
+    # Train / validation / test split in time order, with purge
+    pretest = df[df["episode"] < CUT_EPISODE]
+    n_val = int(len(pretest) * 0.2)
 
-    # Create mask
-    train_mask = df["episode"].isin(train_episodes)
-    test_mask = df["episode"].isin(test_episodes)
+    # Purge: drop the last MAX_BARS rows before each boundary,
+    # because their labels look into the next set.
+    train_df = pretest.iloc[: len(pretest) - n_val - MAX_BARS]
+    val_df = pretest.iloc[len(pretest) - n_val : len(pretest) - MAX_BARS]
+    test_df = df[df["episode"] >= CUT_EPISODE]
 
-    X = df.drop(columns=[TARGET_COL, "episode"])
-    y = df[TARGET_COL]
+    def features(part):
+        return part.drop(columns=[TARGET_COL, "episode"])
 
-    X_train, X_test = X[train_mask], X[test_mask]
-    y_train, y_test = y[train_mask], y[test_mask]
+    X_train, y_train = features(train_df), train_df[TARGET_COL]
+    X_val, y_val = features(val_df), val_df[TARGET_COL]
+    X_test, y_test = features(test_df), test_df[TARGET_COL]
 
     print("\nDimensions of the split data:")
-    print(f"X_train shape: {X_train.shape}")
-    print(f"y_train shape: {y_train.shape}")
-    print(f"X_test shape: {X_test.shape}")
-    print(f"y_test shape: {y_test.shape}")
+    print(f"Train:      {X_train.shape}")
+    print(f"Validation: {X_val.shape}")
+    print(f"Test:       {X_test.shape}")
 
     # Model train and report
     print("\nSetting up LightGBM model...")
     # best_params = optimize_lgbm(
-    #     X_train, y_train, X_test, y_test, scale_pos_weight=2.02, n_trials=100
+    #     X_train, y_train, X_val, y_val, scale_pos_weight=2.02, n_trials=100
     # )
     LGBM_PARAMS = {
         "objective": "binary",
@@ -134,6 +133,8 @@ def main():
         y_train=y_train,
         X_test=X_test,
         y_test=y_test,
+        X_val=X_val,
+        y_val=y_val,
         model_params=LGBM_PARAMS,
     )
 
