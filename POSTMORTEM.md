@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Root causes identified. RC1 and RC2 measured; random-entry baseline in place to measure the others (section 3). |
+| Status | Root causes identified. RC1, RC2 and RC4 measured (section 3); RC3 and RC5 not yet. |
 | Code analysed | tag [`v0-as-run`](../../tree/v0-as-run) |
 | Paper trading | 2026-05-15 to 2026-06-13, Nobitex USDT/IRT, 15-minute candles |
 | Last updated | 2026-12-08 |
@@ -64,6 +64,19 @@ The original backtest report was not saved (section 6). The as-run code uses fix
 - Over the test episode USDT/IRT rose 16.2% (buy and hold, before fees). A long-only strategy collects part of this drift, so the model was compared with random entries (commit `a3c6076`): the model's signals were shuffled 100 times, keeping the same number of trades, barriers and period. Random entries made **+0.032%** gross per trade (std 0.010%), which is the drift. The model made **+0.139%**, and none of the 100 random runs reached it (about 10 standard deviations above the random mean).
 - So in the backtest the model's entry timing is far better than chance, while in paper trading its gross edge was about zero. RC4 (look-ahead) and RC5 (test set used for early stopping and tuning) inflate the backtest; RC3 (serving skew) removes the signal live. Re-running this baseline after each fix measures how much of the timing edge each cause explains (action items 3 to 6).
 - Even taken at face value, +0.139% gross per trade is far below the 0.5% round-trip cost.
+
+### Look-ahead fix (action items 3 and 4)
+
+Commit `ab5621f` stores each pivot at the bar where it is confirmed, with the price and RSI of the pivot bar, and removes the compensating shift. A truncation test (features computed on data cut at bar t must equal the full-data features before t) failed on the old code and passes on the new one. The model was retrained with the same parameters:
+
+| Test episode, threshold 0.65 | Before | After |
+|---|---|---|
+| ROC-AUC | 0.632 | 0.613 |
+| Trades | 1,605 | 1,479 |
+| Gross return per trade | +0.139% | +0.116% |
+| Above random entries (+0.032%) | +0.107% | +0.084% |
+
+Removing the look-ahead cut the backtest's timing edge over random entries by about a fifth. The rest, still about 8 standard deviations above random, is not explained by RC4. It is still measured on a test set that chose the early-stopping round (RC5), and it still has to survive RC3 and the change of market (broker data in training, Nobitex in paper trading).
 - Replaying the paper period itself needs Nobitex candles through the training feature pipeline, which depends on action item 6.
 
 ## 4. Root causes
@@ -104,7 +117,7 @@ The live pipeline (`live_trade/featureengineer.py`) re-implements feature engine
 - `div_price_slope_atr_norm` is computed from those pivots but is in neither the shift list nor the drop list, so it keeps a 10-bar look-ahead. It is one of the 45 model features.
 - For the first five pivots, `highs_idx - lookback` is negative and silently wraps to the end of the DataFrame.
 
-**Effect.** Offline metrics (AUC, precision, backtest) were inflated by information that does not exist in real time. This is consistent with RC3: the leaked signal disappears live, which matches the near-zero gross edge. The size of the inflation has not been measured yet (action item 4).
+**Effect.** Offline metrics (AUC, precision, backtest) were inflated by information that does not exist in real time. This is consistent with RC3: the leaked signal disappears live, which matches the near-zero gross edge. Measured in section 3: about a fifth of the backtest's timing edge over random entries.
 
 ### RC5. The test set was used for tuning
 
@@ -146,8 +159,8 @@ The live pipeline (`live_trade/featureengineer.py`) re-implements feature engine
 |---|---|---|---|
 | 1 | Align backtest costs with the paper wallet (0.25% per side) and re-run | Whether the backtest reproduces the paper loss (RC1) | Done (`9a12e18`, section 3); paper-period replay waits for item 6 |
 | 2 | Define labels on net returns (barriers net of round-trip costs) | Effect of RC2 | Open |
-| 3 | Fix pivot placement so pivots appear at `p + order`; add a truncation test for look-ahead | Effect of RC4 | Open |
-| 4 | Re-evaluate with the fixed features and compare with the original offline metrics | Size of the look-ahead inflation | Open |
+| 3 | Fix pivot placement so pivots appear at `p + order`; add a truncation test for look-ahead | Effect of RC4 | Done (`ab5621f`) |
+| 4 | Re-evaluate with the fixed features and compare with the original offline metrics | Size of the look-ahead inflation | Done (section 3): AUC 0.632 to 0.613, edge over random 0.107% to 0.084% per trade |
 | 5 | Split train / validation / test; tune and early-stop on validation only; add purge and embargo; run walk-forward | Honest out-of-sample performance (RC5) | Open |
 | 6 | Share one feature pipeline between training and live; add a parity test on identical candles | RC3 | Open |
 | 7 | Exposure cap (max concurrent positions / max inventory) | Clustered losses | Open |
