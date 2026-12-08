@@ -32,6 +32,8 @@ def train_and_evaluate_lgbm(
     X_test: DataFrame,
     y_test: Series,
     model_params: Dict[str, Any],
+    X_val: DataFrame | None = None,
+    y_val: Series | None = None,
 ) -> (LGBMClassifier, Dict[str, Any]):
     """
     Training and evaluating the LGBMClassifier model based on input data.
@@ -42,6 +44,9 @@ def train_and_evaluate_lgbm(
         X_test (pd.DataFrame): Dataframe of test features.
         y_test (pd.Series): Test target series.
         model_params (Dict[str, Any]): Model hyperparameter dictionary.
+        X_val, y_val: Validation set for early stopping and the threshold table.
+            If omitted, the test set is used for both (the original behaviour,
+            which leaks test information into model selection; see POSTMORTEM RC5).
 
     Returns:
         Tuple[lgb.LGBMClassifier, Dict[str, Any]]:
@@ -66,18 +71,24 @@ def train_and_evaluate_lgbm(
 
     model = LGBMClassifier(**params)
 
+    selection_set = "validation set"
+    if X_val is None or y_val is None:
+        print("WARNING: no validation set; early stopping and thresholds use the test set.")
+        X_val, y_val = X_test, y_test
+        selection_set = "test set"
+
     print("Starting model training...")
     model.fit(
         X_train,
         y_train,
-        eval_set=[(X_test, y_test)],
+        eval_set=[(X_val, y_val)],
         eval_metric="auc",
         callbacks=[early_stopping(stopping_rounds=50, verbose=True)],
     )
     print("Training is over.")
 
-    print("\nThreshold Analysis Results:")
-    threshold_results = analyze_thresholds(model, X_test, y_test)
+    print(f"\nThreshold Analysis Results ({selection_set}):")
+    threshold_results = analyze_thresholds(model, X_val, y_val)
     print(threshold_results.to_string(index=False))
 
     # Forecasting and evaluation
