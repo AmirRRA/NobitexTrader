@@ -261,7 +261,8 @@ def remove_Non_stationary_columns(df: DataFrame):
         "total_hidden_bullish_divs",
         "total_reg_bearish_divs",
         "total_hidden_bearish_divs",
-
+        "candles_since_gap",
+        "gap_distance_norm",
         "candles_since_prev_low",
         "candles_since_prev_high",
         "pivot_prominence",
