@@ -96,10 +96,24 @@ Summary of the backtest's timing edge over random entries:
 | As run | +0.107% |
 | Look-ahead fixed (RC4) | +0.084% |
 | Validation set and purge (RC5) | +0.066% |
+| Window-dependent gap counters dropped (RC3) | +0.076% |
 
 RC4 and RC5 together explain about 40% of the backtest edge. The rest is still about 6 standard deviations above random entries on the broker's data. The LightGBM hyperparameters were originally tuned on the test set and have not been re-tuned, and the result covers a single test period; walk-forward validation is the second part of action item 5.
 
 Paper trading on Nobitex showed a gross edge of about zero. With RC4 and RC5 measured, the remaining explanations are RC3 (live features) and the change of market (broker quotes in training, Nobitex candles live). Action item 6 tests both.
+
+### Shared feature pipeline and window parity (action item 6, first part)
+
+Commit `e80125d` makes training and the live bot build features through one function (`src/features.py`), so the six zero-filled live features of RC3 are now computed, and a feature the model expects but the pipeline does not produce raises an error instead of becoming 0. A window-parity test (commit `b16c94f`) compares the last row's model features computed from the full history with those computed from only the last W candles, as the live bot does. RSI and EMA features differ by less than 0.00001 with a 300-candle window, but `candles_since_gap` counts from the start of the data: it reaches about 18,000 in training and never exceeds about 276 live. `gap_distance_norm` is the same counter through `tanh`. Both were removed from the model (45 to 43 features):
+
+| Test episode, threshold 0.65 | 45 features | 43 features |
+|---|---|---|
+| ROC-AUC on test | 0.599 (validation 0.638) | 0.605 (validation 0.635) |
+| Trades | 1,633 | 1,253 |
+| Gross return per trade | +0.098% | +0.107% |
+| Above random entries | +0.066% | +0.076% |
+
+The counter acted as a clock: it told the model where in an episode a bar was, which does not carry over to a new period.
 - Replaying the paper period itself needs Nobitex candles through the training feature pipeline, which depends on action item 6.
 
 ## 4. Root causes
@@ -185,7 +199,7 @@ The live pipeline (`live_trade/featureengineer.py`) re-implements feature engine
 | 3 | Fix pivot placement so pivots appear at `p + order`; add a truncation test for look-ahead | Effect of RC4 | Done (`ab5621f`) |
 | 4 | Re-evaluate with the fixed features and compare with the original offline metrics | Size of the look-ahead inflation | Done (section 3): AUC 0.632 to 0.613, edge over random 0.107% to 0.084% per trade |
 | 5 | Split train / validation / test; tune and early-stop on validation only; add purge and embargo; run walk-forward | Honest out-of-sample performance (RC5) | Partly done (`b8cede4`, section 3); walk-forward and re-tuning open |
-| 6 | Share one feature pipeline between training and live; add a parity test on identical candles | RC3 | In progress: shared pipeline `e80125d`; parity test and Nobitex replay open |
+| 6 | Share one feature pipeline between training and live; add a parity test on identical candles | RC3 | In progress: shared pipeline `e80125d`, window-parity test `b16c94f`; Nobitex replay open |
 | 7 | Exposure cap (max concurrent positions / max inventory) | Clustered losses | Open |
 | 8 | Experiment tracking (MLflow): code, data, parameters, metrics per run | Reproducibility | Open |
 | 9 | Publish paper-wallet records and an analysis script under `results/` | Section 3 reproducible from the repo | Open |
