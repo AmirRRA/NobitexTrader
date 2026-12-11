@@ -11,7 +11,8 @@ SYMBOL = "USDTIRT"
 RESOLUTION = "15"  # Time frame
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 DATA_DIR.mkdir(exist_ok=True)
-OUTPUT_FILE = DATA_DIR / f"history_{SYMBOL}_{RESOLUTION}.csv"
+# The file name carries the downloaded date range, so a new download never overwrites an older one
+OUTPUT_PREFIX = f"history_{SYMBOL}_{RESOLUTION}"
 # Nobitex asks bots to identify themselves (apidocs.nobitex.ir, changelog Tir 1405)
 HEADERS = {"User-Agent": "TraderBot/NobitexTrader-1.0"}
 
@@ -78,6 +79,9 @@ if all_rows:
         ]
     ]
     final_df.sort_values(by="timestamp", ascending=True, inplace=True)
+    first_day = final_df["gregorian_date"].iloc[0].strftime("%Y%m%d")
+    last_day = final_df["gregorian_date"].iloc[-1].strftime("%Y%m%d")
+    OUTPUT_FILE = DATA_DIR / f"{OUTPUT_PREFIX}_{first_day}-{last_day}.csv"
 
     # Save data to csv
     try:
