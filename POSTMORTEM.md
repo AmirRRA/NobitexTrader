@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Root causes identified. RC1, RC2, RC4 and RC5 measured (section 3); RC3 and the change of market not yet. |
+| Status | Root causes identified. RC1, RC2, RC4 and RC5 measured (section 3); training and live data shown to be the same market; RC3 replay on the paper period not yet. |
 | Code analysed | tag [`v0-as-run`](../../tree/v0-as-run) |
 | Paper trading | 2026-05-15 to 2026-06-13, Nobitex USDT/IRT, 15-minute candles |
-| Last updated | 2026-12-08 |
+| Last updated | 2026-12-12 |
 
 ## 1. Summary
 
@@ -23,7 +23,7 @@ This is a blameless review. The aim is to explain the result with evidence and f
 |---|---|
 | Market | USDT/IRT spot, long only |
 | Timeframe | 15 minutes |
-| Training data | MetaTrader export of USDT/IRT 15m candles from a forex broker's server (probably Alpari or AMarkets; exact source not recorded), not Nobitex (`src/main.py`) |
+| Training data | MetaTrader export of USDT/IRT 15m candles (`data/USDTIRT/meta-trader/USDTIRT-15.csv`). The source was not recorded; section 3 shows it is Nobitex data with timestamps in Tehran time (UTC+3:30) |
 | Live data | Nobitex public UDF candles, last 300 bars per cycle (`live_trade/datafetcher.py`) |
 | Features | 45: candle shape, log returns, RSI and EMA/ATR derivatives, pivot divergence flags, gap and calendar features |
 | Label | Triple barrier: take-profit 2 x ATR(14), stop-loss 1 x ATR(14), time stop 48 bars (12 hours). Label 1 if the take-profit is hit first. |
@@ -43,13 +43,13 @@ Paper-trading results from the wallet state files:
 
 Run B ended with 13 positions still open. Run A used a decision threshold of 0.65. Run B's threshold was not recorded. A first recollection of 0.80 or 0.90 cannot be right, because run B produced 20 times more trades per day than run A; the owner now believes it was 0.50. The only surviving prediction log (`paper_trading.log`, 75 non-zero predictions on 2026-05-11 and 2026-05-12, before both runs) supports a lower threshold but not the full ratio: 27 predictions were at or above 0.50, 17 at or above 0.65, and none at or above 0.80. In that sample, lowering the threshold from 0.65 to 0.50 gives about 1.6 times more signals.
 
-The re-run backtest below gives a better reference. On the test episode (106 days), the model signals about 15 times per day at 0.65, 33 at 0.55 and 45 at 0.50. Run B's 32 trades per day fit a threshold of about 0.50 to 0.55. Run A's 1.4 trades per day are about 10 times fewer than the backtest predicts at 0.65, so run A, not run B, is the outlier. Its cause is not known yet; the serving skew in RC3 is a candidate (the log shows predictions of exactly 0 on 2026-05-11). The comparison is approximate, because the backtest covers a different period and a different data source.
+The re-run backtest below gives a better reference. On the test episode (106 days), the model signals about 15 times per day at 0.65, 33 at 0.55 and 45 at 0.50. Run B's 32 trades per day fit a threshold of about 0.50 to 0.55. Run A's 1.4 trades per day are about 10 times fewer than the backtest predicts at 0.65, so run A, not run B, is the outlier. Its cause is not known yet; the serving skew in RC3 is a candidate (the log shows predictions of exactly 0 on 2026-05-11). The comparison is approximate, because the backtest covers a different period.
 
 Per trade, run B lost on average 1,977 IRT on stakes of about 325,000 to 400,000 IRT, or about **-0.5%**. The paper wallet charges 0.25% on entry and 0.25% on exit, so a round trip costs about **0.50%**. In other words, **the strategy's gross edge was about zero**, and the result is the fees.
 
 ### Backtest re-run with the paper wallet's costs (action item 1)
 
-The original backtest report was not saved (section 6). The as-run code uses fixed LightGBM parameters and trains deterministically, so re-running it reproduces the model and its report. Test episode: 2026-01-12 to 2026-04-28 (broker data, ending two weeks before paper trading), threshold 0.65, 1,000 per trade on 10,000 capital.
+The original backtest report was not saved (section 6). The as-run code uses fixed LightGBM parameters and trains deterministically, so re-running it reproduces the model and its report. Test episode: 2026-01-12 to 2026-04-28 (ending two weeks before paper trading), threshold 0.65, 1,000 per trade on 10,000 capital.
 
 | Backtest | Trades | Win rate | Net profit | Profit factor | Average per trade |
 |---|---|---|---|---|---|
@@ -76,7 +76,7 @@ Commit `ab5621f` stores each pivot at the bar where it is confirmed, with the pr
 | Gross return per trade | +0.139% | +0.116% |
 | Above random entries (+0.032%) | +0.107% | +0.084% |
 
-Removing the look-ahead cut the backtest's timing edge over random entries by about a fifth. The rest, still about 8 standard deviations above random, is not explained by RC4. It is still measured on a test set that chose the early-stopping round (RC5), and it still has to survive RC3 and the change of market (broker data in training, Nobitex in paper trading).
+Removing the look-ahead cut the backtest's timing edge over random entries by about a fifth. The rest, still about 8 standard deviations above random, is not explained by RC4. It is still measured on a test set that chose the early-stopping round (RC5), and it still has to survive RC3.
 
 ### Validation set and purge (action item 5, first part)
 
@@ -98,9 +98,9 @@ Summary of the backtest's timing edge over random entries:
 | Validation set and purge (RC5) | +0.066% |
 | Window-dependent gap counters dropped (RC3) | +0.076% |
 
-RC4 and RC5 together explain about 40% of the backtest edge. The rest is still about 6 standard deviations above random entries on the broker's data. The LightGBM hyperparameters were originally tuned on the test set and have not been re-tuned, and the result covers a single test period; walk-forward validation is the second part of action item 5.
+RC4 and RC5 together explain about 40% of the backtest edge. The rest is still about 6 standard deviations above random entries. The LightGBM hyperparameters were originally tuned on the test set and have not been re-tuned, and the result covers a single test period; walk-forward validation is the second part of action item 5.
 
-Paper trading on Nobitex showed a gross edge of about zero. With RC4 and RC5 measured, the remaining explanations are RC3 (live features) and the change of market (broker quotes in training, Nobitex candles live). Action item 6 tests both.
+Paper trading on Nobitex showed a gross edge of about zero. With RC4 and RC5 measured, the remaining explanations were RC3 (live features) and a change of market (training data from another source). Action item 6 tests both; the data-source check below rules out the second.
 
 ### Shared feature pipeline and window parity (action item 6, first part)
 
@@ -114,6 +114,19 @@ Commit `e80125d` makes training and the live bot build features through one func
 | Above random entries | +0.066% | +0.076% |
 
 The counter acted as a clock: it told the model where in an episode a bar was, which does not carry over to a new period.
+
+### Training data source and clock (action item 6, second part)
+
+The training data was assumed to come from a forex broker's MetaTrader server. `src/analysis/align_sources.py` (commit `10446b2`) compares it with Nobitex 15m candles from the archive (2026-04-21 to 2026-04-28, 671 candles, unix timestamps in UTC), which overlap the export's last week. It correlates 15m log returns over clock shifts of -8 to +8 hours in 15-minute steps, then compares closes at the best shift. Returns are used instead of prices because two trending price series correlate at almost any shift, while 15m returns have almost no autocorrelation.
+
+| Measure | Result |
+|---|---|
+| Best shift (export clock minus UTC) | +3.5 hours |
+| Return correlation at the best shift | 1.000 (670 returns) |
+| Largest absolute correlation at any other shift | 0.13 |
+| Identical closes at the best shift | 99.85% of 671 candles (largest difference 0.03%) |
+
+The export is Nobitex's own price series with timestamps in Tehran time (UTC+3:30), not a broker's quote stream. The live bot also converts Nobitex timestamps to Tehran time before `process_episodes` (`live_trade/datafetcher.py`), so the `hour`, `day_of_week` and `is_weekend` features use the same clock in training and live. A change of market does not explain the paper result. The remaining explanations are the live features of RC3, fills (section 5) and a change of regime between the test period and the paper period; replaying the paper period through the current pipeline measures the first.
 - Replaying the paper period itself needs Nobitex candles through the training feature pipeline, which depends on action item 6.
 
 ## 4. Root causes
@@ -141,7 +154,7 @@ The live pipeline (`live_trade/featureengineer.py`) re-implements feature engine
 1. **Six features are never computed live and are filled with 0**: `was_missing`, `candles_since_gap`, `gap_distance_norm`, `hour`, `day_of_week`, `is_weekend`. They come from `process_episodes`, which only the training script calls. `FeatureEngineer.prepare_data` fills missing expected columns with 0. So every live bar looked to the model like Monday 00:00, right after a data gap.
 2. **The 5-bar shift is not applied live.** Training calls `fix_data_leakage`, which shifts the pivot and divergence columns (22 of the 45 model features) forward by 5 bars. The live pipeline does not.
 3. **The 23 divergence features are always empty at the live prediction bar.** `calculate_pivot_features` writes each pivot 5 rows *before* the extremum (see RC4). The highest row that can receive a pivot is therefore `n - 6`. The bot predicts on row `n - 2`, the last closed candle, so its 20 divergence flags are always `False` and its 3 divergence slopes are always 0.
-4. **Different markets.** The model was trained on a forex broker's USDT/IRT quote stream (MetaTrader export) and served on Nobitex exchange candles. These are different price processes: a broker's synthetic quote vs an exchange order book, with different gaps, ranges and timestamps (broker server time vs UTC/Tehran).
+4. ~~**Different markets.**~~ Ruled out (section 3, "Training data source and clock"). The MetaTrader export was assumed to be a forex broker's quote stream; it is Nobitex data in Tehran time, the same market and clock as live.
 
 **Effect.** In live trading, 29 of the 45 features were constants. The model was effectively running on 16 features in combinations it had not seen in training.
 
@@ -199,7 +212,7 @@ The live pipeline (`live_trade/featureengineer.py`) re-implements feature engine
 | 3 | Fix pivot placement so pivots appear at `p + order`; add a truncation test for look-ahead | Effect of RC4 | Done (`ab5621f`) |
 | 4 | Re-evaluate with the fixed features and compare with the original offline metrics | Size of the look-ahead inflation | Done (section 3): AUC 0.632 to 0.613, edge over random 0.107% to 0.084% per trade |
 | 5 | Split train / validation / test; tune and early-stop on validation only; add purge and embargo; run walk-forward | Honest out-of-sample performance (RC5) | Partly done (`b8cede4`, section 3); walk-forward and re-tuning open |
-| 6 | Share one feature pipeline between training and live; add a parity test on identical candles | RC3 | In progress: shared pipeline `e80125d`, window-parity test `b16c94f`; Nobitex replay open |
+| 6 | Share one feature pipeline between training and live; add a parity test on identical candles | RC3 | In progress: shared pipeline `e80125d`, window-parity test `b16c94f`, same market and clock confirmed `10446b2`; Nobitex replay open |
 | 7 | Exposure cap (max concurrent positions / max inventory) | Clustered losses | Open |
 | 8 | Experiment tracking (MLflow): code, data, parameters, metrics per run | Reproducibility | Open |
 | 9 | Publish paper-wallet records and an analysis script under `results/` | Section 3 reproducible from the repo | Open |
