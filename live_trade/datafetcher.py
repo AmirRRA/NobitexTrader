@@ -5,6 +5,9 @@ from pandas import DataFrame, to_datetime, to_numeric
 
 logger = logging.getLogger(__name__)
 
+# Nobitex asks bots to identify themselves (apidocs.nobitex.ir, changelog Tir 1405)
+HEADERS = {"User-Agent": "TraderBot/NobitexTrader-1.0"}
+
 
 class DataFetcher:
     def __init__(self, symbol="USDTIRT", timeframe="15m"):
@@ -59,7 +62,7 @@ class DataFetcher:
             logging.info(
                 f"Fetching {limit} candles for {self.symbol} ({self.timeframe}) from Nobitex..."
             )
-            response = requests.get(self.base_url, params=params, timeout=10)
+            response = requests.get(self.base_url, params=params, headers=HEADERS, timeout=10)
             response.raise_for_status()
 
             data = response.json()

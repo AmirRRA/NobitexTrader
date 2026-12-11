@@ -12,6 +12,8 @@ RESOLUTION = "15"  # Time frame
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 DATA_DIR.mkdir(exist_ok=True)
 OUTPUT_FILE = DATA_DIR / f"history_{SYMBOL}_{RESOLUTION}.csv"
+# Nobitex asks bots to identify themselves (apidocs.nobitex.ir, changelog Tir 1405)
+HEADERS = {"User-Agent": "TraderBot/NobitexTrader-1.0"}
 
 all_rows: list = []
 page = 1
@@ -26,7 +28,7 @@ while True:
     }
 
     try:
-        response = requests.get(API_URL, params=params)
+        response = requests.get(API_URL, params=params, headers=HEADERS, timeout=10)
         response.raise_for_status()  # Check error
         nobitex_data = response.json()
 
