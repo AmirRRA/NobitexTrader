@@ -22,6 +22,7 @@ import pandas as pd
 
 from analysis.v0.datafetcher import DataFetcher
 from analysis.v0.feature_engeneering import process_episodes
+from analysis.v0.indicators import calculate_atr_features
 from analysis.v0.live_featureengineer import FeatureEngineer
 from features import load_metatrader_csv
 
@@ -39,6 +40,16 @@ def load_deployed_model():
     return model, columns
 
 
+@lru_cache(maxsize=1)
+def _v0_episodes() -> pd.DataFrame:
+    """v0 process_episodes on MThistory_USDTIRT.csv, warmup dropped: one row per final_dataset.csv row."""
+    raw = pd.read_csv(DATA / "MThistory_USDTIRT.csv")
+    with contextlib.redirect_stdout(io.StringIO()), tempfile.TemporaryDirectory() as tmp:
+        episodes = process_episodes(raw, split_thresh="12h", out_dir=tmp)
+        episodes = calculate_atr_features(episodes)  # atr_14 for the backtest barriers, as v0 main
+    return episodes.iloc[V0_WARMUP_ROWS:].reset_index(drop=True)
+
+
 def load_training_features() -> pd.DataFrame:
     """The deployed model's training matrix (final_dataset.csv) with a `datetime` column added.
 
@@ -48,14 +59,27 @@ def load_training_features() -> pd.DataFrame:
     `episode`, `target_tbm`, `datetime`.
     """
     features = pd.read_csv(DATA / "final_dataset.csv")
-    raw = pd.read_csv(DATA / "MThistory_USDTIRT.csv")
-    with contextlib.redirect_stdout(io.StringIO()), tempfile.TemporaryDirectory() as tmp:
-        episodes = process_episodes(raw, split_thresh="12h", out_dir=tmp)
-    episodes = episodes.iloc[V0_WARMUP_ROWS:].reset_index(drop=True)
+    episodes = _v0_episodes()
     if len(episodes) != len(features) or (episodes["episode"].values != features["episode"].values).any():
         raise ValueError("final_dataset.csv rows do not line up with MThistory_USDTIRT.csv")
     features["datetime"] = pd.to_datetime(episodes["datetime"]).values
     return features
+
+
+def load_backtest_prices(test: pd.DataFrame) -> pd.DataFrame:
+    """Prices for the backtest of the `test` rows, one row each, in the same order.
+
+    Columns open, high, low, close, timestamp, atr_14 (what run_tbm_backtest_concurrent reads),
+    built like v0 main.py's backtest_df. Filler rows for missing candles are included, as in v0.
+    """
+    episodes = _v0_episodes().loc[test.index]
+    if (pd.to_datetime(episodes["datetime"]).values != test["datetime"].values).any():
+        raise ValueError("backtest prices do not line up with the test rows")
+    prices = episodes[["open", "high", "low", "close", "atr_14"]].reset_index(drop=True)
+    # filler rows have no timestamp in v0; the backtest only uses it to stamp trades
+    seconds = (test["datetime"] - pd.Timestamp("1970-01-01")) // pd.Timedelta("1s")
+    prices["timestamp"] = seconds.to_numpy()
+    return prices
 
 
 def load_raw_candles() -> pd.DataFrame:
