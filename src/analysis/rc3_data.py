@@ -19,6 +19,7 @@ from pathlib import Path
 import joblib
 import pandas as pd
 
+from analysis.v0.datafetcher import DataFetcher
 from analysis.v0.feature_engeneering import process_episodes
 from analysis.v0.live_featureengineer import FeatureEngineer
 from features import load_metatrader_csv
@@ -70,10 +71,17 @@ def _v0_engineer() -> FeatureEngineer:
 
 
 def v0_live_features(window: pd.DataFrame) -> pd.DataFrame:
-    """What the paper bot's FeatureEngineer returned for these candles.
+    """What the paper bot fed its model for these candles (all rows, before its iloc[-2:-1]).
 
-    One row per input candle, in the same order, with the model's 45 columns. The v0
-    code prints a line per call; that output is silenced. About 0.13 s per 300-candle window.
+    Two v0 steps, as in the bot: DataFetcher._add_base_features (candle shape, z-score,
+    slopes, log returns, then dropna) and FeatureEngineer.prepare_data. The dropna removes
+    the first ~24 rows and every flat candle (high == low gives a NaN body_to_range_ratio),
+    so the result can have fewer rows than the input. It is indexed by candle `datetime`
+    so you can see which candle each row belongs to. The v0 code prints a line per call;
+    that output is silenced.
     """
     with contextlib.redirect_stdout(io.StringIO()):
-        return _v0_engineer().prepare_data(window.reset_index(drop=True).copy())
+        based = DataFetcher()._add_base_features(window.reset_index(drop=True).copy())
+        features = _v0_engineer().prepare_data(based.copy())
+    features.index = pd.DatetimeIndex(based["datetime"], name="datetime")
+    return features
