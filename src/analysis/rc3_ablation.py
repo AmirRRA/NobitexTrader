@@ -13,7 +13,6 @@ Run from the repo root (instant once data/rc3_live_features.csv exists):
 import sys
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # src/
@@ -69,13 +68,13 @@ def main():
         fixed = live.copy()
 
         # TODO 1 (you): put the training values of `cols` into `fixed` (one line)
-        ...
+        fixed[cols] = train[cols]
 
         per_day = signals_per_day(model, fixed, columns, n_days)
 
         # TODO 2 (you): share of the gap between live and training that this fix closes
         # (0 = no help, 1 = all the way back to the training count)
-        recovered = np.nan
+        recovered = (per_day - base) / (full - base)
 
         rows.append(
             {

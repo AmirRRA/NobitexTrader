@@ -42,14 +42,17 @@ def main():
         b = live[col].to_numpy()
 
         # TODO 1 (you): share of candles where a and b are equal (a float from 0 to 1)
-        same = np.nan
+        same = np.isclose(a, b).mean()
 
         # TODO 2 (you): correlation between a and b (1 = they move together, 0 = unrelated)
-        corr = np.nan
+        corr = np.corrcoef(a, b)[0, 1]
+
+        # TODO 3 (you): share of candles where the training value (a) is missing
+        train_nan = pd.isna(a).mean()
 
         live_all_zero = bool((b == 0).all())
         rows.append(
-            {"feature": col, "same": same, "corr": corr, "live_all_zero": live_all_zero}
+            {"feature": col, "same": same, "corr": corr, "live_all_zero": live_all_zero, "train_nan": train_nan}
         )
 
     table = pd.DataFrame(rows).sort_values("same")
