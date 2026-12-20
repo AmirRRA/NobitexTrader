@@ -38,10 +38,10 @@ def backtest(prices, signals, fee):
 
     run_tbm_backtest_concurrent's defaults are v0's settings (atr_14, TP 2, SL 1, 48 bars).
     """
-    # TODO 3 (you): a copy of `prices` with `signals` in a "Signal" column; run
-    # run_tbm_backtest_concurrent on it with fee_per_side=fee and verbose=False.
-    # It returns (metrics, trades): return only metrics.
-    ...
+    df = prices.copy()
+    df["Signal"] = signals
+    metrics, _ = run_tbm_backtest_concurrent(df=df, signal_col="Signal", fee_per_side=fee, verbose=False)
+    return metrics
 
 
 def main():
@@ -56,23 +56,36 @@ def main():
     # P(profit) per candle: (a) one per test row, (b) one per replayed candle, keyed by time
     proba_a = model.predict_proba(test[columns])[:, 1]
     proba_live = pd.Series(model.predict_proba(live[columns])[:, 1], index=live.index)
+    signals_a = (proba_a >= THRESHOLD).astype(int)
 
-    # TODO 1 (you): (a) signals: an int array of 0/1, one per test row (1 = P >= THRESHOLD)
-    signals_a = ...
-
-    # TODO 2 (you): (b) signals on the same test rows, in the same order. A test candle the
     # replay skipped has no live prediction: it gets no signal (0).
-    signals_b = ...
+    proba_b = proba_live.reindex(test.datetime, fill_value=0).to_numpy()
+    signals_b = (proba_b >= THRESHOLD).astype(int)
+    print(signals_a.sum(), signals_b.sum())
+    print(len(signals_a), len(signals_b))
 
-    # TODO 4 (you): one table row per (signal set, fee): (a) and (b), each with fee 0
     # (gross) and FEE_PER_SIDE (net). Columns: "signals", "fee", then each name in METRICS
     # taken from backtest()'s dict. Print it like rc3_ablation.py does.
-    ...
+    baskets = {"a": signals_a, "b": signals_b}
+    rows = []
+    for name, sig in baskets.items():   
+        for fee in [0, FEE_PER_SIDE]:                
+            metrics = backtest(prices, sig, fee)
+            row = {"signals": name, "fee": fee}
+            for key in METRICS:
+                row[key] = metrics[key]
+            rows.append(row)
+    print(pd.DataFrame(rows).to_string(index=False, float_format=lambda x: f"{x:.4f}"))
 
-    # TODO 5 (you): random baseline for (a) and for (b). monte_carlo_baseline takes a frame
-    # like the one in TODO 3 and shuffles its "Signal" column 100 times (same number of
     # trades, random candles, gross of fees). Print the dict it returns for each.
-    ...
+    df_a = prices.copy()
+    df_a["Signal"] = signals_a
+    print("a", monte_carlo_baseline(df_a))
+
+    df_b = prices.copy()
+    df_b["Signal"] = signals_b
+    print("b", monte_carlo_baseline(df_b))
+    
 
 
 if __name__ == "__main__":

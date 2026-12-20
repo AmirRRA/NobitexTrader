@@ -66,13 +66,9 @@ def main():
     rows = []
     for name, cols in scenarios.items():
         fixed = live.copy()
-
-        # TODO 1 (you): put the training values of `cols` into `fixed` (one line)
         fixed[cols] = train[cols]
-
         per_day = signals_per_day(model, fixed, columns, n_days)
 
-        # TODO 2 (you): share of the gap between live and training that this fix closes
         # (0 = no help, 1 = all the way back to the training count)
         recovered = (per_day - base) / (full - base)
 
@@ -87,6 +83,31 @@ def main():
 
     print(pd.DataFrame(rows).to_string(index=False, float_format=lambda x: f"{x:.2f}"))
 
+    # Step 4b: the other direction. Start from the training features (a) and break ONE group
+    # at a time by putting back its live values. Which single breakage alone kills the signals?
+    print("\nStep 4b: break one group at a time")
+    rows = []
+    names = []
+    for name, cols in scenarios.items():
+        names.append(name)
+        fixed = train.copy()
+        fixed[cols] = live[cols]
+        per_day = signals_per_day(model, fixed, columns, n_days)
+
+        #         (0 = still at the training count, 1 = all the way down to the live count)
+        lost = (full - per_day) / (full - base) # ((full - base) - (per_day - base)) / (full - base)
+
+        rows.append(
+            {
+                "scenario": name,
+                "n_cols": len(cols),
+                "per_day": per_day,
+                "lost": lost,
+            }
+        )
+
+    print(pd.DataFrame(rows).to_string(index=False, float_format=lambda x: f"{x:.2f}"))
+    print(pd.Series(model.feature_importances_, index=columns).sort_values())
 
 if __name__ == "__main__":
     main()
