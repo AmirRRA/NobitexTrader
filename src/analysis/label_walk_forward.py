@@ -76,25 +76,25 @@ def main():
 
         for fold in range(FOLDS):
             # TODO 1 (you): where does this block start, and where does it end?
-            val_start = ...
-            val_end = ...
+            val_start = first_past + fold * block
+            val_end = val_start + block
 
             # TODO 2 (you): past = all candles before the block, minus the purge. val = the block.
-            X_past, y_past = ..., ...
-            X_val, y_val = ..., ...
+            X_past, y_past =  X.iloc[: val_start - horizon], y.iloc[: val_start - horizon]
+            X_val, y_val = X.iloc[val_start : val_end], y.iloc[val_start : val_end]
 
             model = train_on_past(X_past, y_past, horizon)
             proba = pd.Series(model.predict_proba(X_val)[:, 1], index=X_val.index)
             picked = proba >= proba.quantile(1 - TOP_SHARE)  # True on the candles the model likes best
 
             # TODO 3 (you): the two win rates, as in label_candidates.py
-            random = ...
-            model_win = ...
+            random = y_val.mean()
+            model_win = y_val[picked].mean()
             need = break_even_win_rate(prices.loc[picked.index[picked]], tp)
 
             # TODO 4 (you): distance of the model from random entry, and from break-even
-            skill = ...
-            profit = ...
+            skill = model_win - random
+            profit = model_win - need
 
             rows.append(
                 {
