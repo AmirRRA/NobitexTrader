@@ -2,7 +2,7 @@
 
 Machine-learning trading pipeline for **USDT/IRT on Nobitex** (15-minute candles), with a paper-trading bot, and a post-mortem of why it lost money.
 
-> **Status:** the strategy is **not profitable**. Paper trading (May to June 2026, 454 trades) lost about 0.5% per trade, almost exactly the round-trip fee, so its gross edge was about zero.
+> **Status:** the strategy is **not profitable** and stays offline. Paper trading (May to June 2026, 454 trades) lost about 0.5% per trade, almost exactly the round-trip fee, so its gross edge was about zero.
 > The root causes are documented in **[POSTMORTEM.md](POSTMORTEM.md)**. Fixes are tracked as action items there and land as separate commits.
 > The code state that was paper traded is tagged [`v0-as-run`](../../tree/v0-as-run).
 
@@ -13,6 +13,7 @@ Machine-learning trading pipeline for **USDT/IRT on Nobitex** (15-minute candles
 3. Training/serving skew: 29 of the 45 model features were constants in live trading.
 4. Look-ahead bias: pivot-based features were placed 5 to 10 bars before they could be known.
 5. The test set was used for hyperparameter tuning and early stopping.
+6. After the fixes, and with labels wide enough to cover the fee, the model still beats random entry in walk-forward tests over five periods. It adds only 0.12% to 0.18% per trade, though, and a taker round trip costs 0.5%.
 
 ## Pipeline
 
@@ -37,7 +38,8 @@ MetaTrader / Nobitex candles
 | `src/model.py` | LightGBM training, Optuna search, threshold analysis, walk-forward validation |
 | `src/trade.py` | Triple-barrier labelling and backtest |
 | `src/baseline.py` | Random-entry baseline (permutation test) for the backtest |
-| `tests/` | Look-ahead (truncation) tests |
+| `src/analysis/` | Scripts behind the post-mortem's numbers: live feature replay, label costs and grid, walk-forward |
+| `tests/` | Look-ahead (truncation) and window-parity tests |
 | `live_trade/` | Data fetcher, live feature engineering, paper wallet, trading loop |
 
 ## Running

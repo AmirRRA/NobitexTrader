@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Root causes identified and measured (section 3). RC3 measured by replaying the live feature code on the test episode; the paper period itself cannot be replayed (no 15-minute data for May-June 2026). |
+| Status | Root causes identified and measured (section 3). After the fixes, and with labels wide enough to cover the fee, the model still picks better entries than chance, but by less than a round trip costs, so it stays offline. RC3 was measured by replaying the live feature code on the test episode; the paper period itself cannot be replayed (no 15-minute data for May-June 2026). |
 | Code analysed | tag [`v0-as-run`](../../tree/v0-as-run) |
 | Paper trading | 2026-05-15 to 2026-06-13, Nobitex USDT/IRT, 15-minute candles |
-| Last updated | 2026-12-21 |
+| Last updated | 2026-12-25 |
 
 ## 1. Summary
 
@@ -14,6 +14,8 @@ A LightGBM classifier with triple-barrier labels was trained on 15-minute USDT/I
 Paper trading lost money: 454 closed trades over two runs, with 82 winners (18%). Per trade, the realised loss was about 0.5%, which is almost exactly the round-trip trading fee. Before fees, the strategy made roughly nothing.
 
 The gap between backtest and paper trading has five root causes. The backtest assumed costs 10 times lower than the paper wallet charged. The label rewarded moves that were too small to pay those costs. Features available offline were missing or different in live trading. Some offline features looked into the future. And the model was tuned on its own test set. Two smaller factors made it worse: the fill model and unlimited stacking of positions.
+
+After the fixes, and with labels wide enough to cover the fee, the model was tested walk-forward over five periods. It still picks better entries than chance, but its choice adds only 0.12% to 0.18% per trade, and a round trip costs 0.5%. The model stays offline.
 
 This is a blameless review. The aim is to explain the result with evidence and fix the process, not to defend or blame the strategy.
 
@@ -187,6 +189,37 @@ Both signal sets through the v0 backtest (TP 2 ATR, SL 1 ATR, 48 bars) and the r
 - **Fixing the skew alone would not have made the strategy profitable.** Even with correct features, the gross edge of +0.139% per trade is far below the 0.5% round-trip cost: statistically significant, economically not. That is RC1 and RC2, and it is why action item 2 (net-of-cost labels) comes next.
 - The replay covers the test episode, not the paper period, and the as-run model, before the look-ahead and validation fixes. The current model no longer uses the gap counters, and the shared pipeline computes the calendar features live.
 
+### Net-of-cost labels and walk-forward (action item 2, and the second part of item 5)
+
+The question: is there a take-profit, stop-loss and time limit that this model can trade at a profit after fees?
+
+**The original label cannot pay the fee.** 75% of the candles it calls a profit have a take-profit closer than the 0.5% round trip (`src/analysis/label_costs.py`). At the median candle its break-even win rate is above 100%: on a typical candle, even a perfect model would lose.
+
+**Wider barriers can, but they are hit less often.** `src/analysis/label_grid.py` tried take-profits of 2 to 12 ATR, with the stop-loss at half of that, and time limits of 48 to 384 bars, on the pre-test candles only. In none of the 24 settings does a random entry win often enough to pay the fee, so the model has to make up the difference. Time limits of 384 bars came closest but were dropped: only about 20 such trades fit into the validation period one after the other, too few to tell skill from luck. Take-profits of 6, 8 and 10 ATR with 192 bars (48 hours) went on.
+
+**A single validation period was misleading.** On the last 20% of the pre-test candles the 10 ATR label seemed to pay: the model's picks won 58.3% of the time and needed 54.9% (`src/analysis/label_candidates.py`). That was 23 separate trades in one period, so the three labels were tested walk-forward. The second half of the pre-test candles was cut into five blocks of about 41 days. Each block was judged with a model trained only on earlier candles, with a purge of 192 bars and early stopping on the end of the training data. In each block the model trades the 10% of candles it rates highest.
+
+Average win rates over the five blocks (`src/analysis/label_walk_forward.py`):
+
+| Take-profit / stop-loss | Random entry | Model | Blocks where the model wins more often |
+|---|---|---|---|
+| 6 / 3 ATR | 38.7% | 47.4% | 5 of 5 |
+| 8 / 4 ATR | 34.9% | 45.9% | 5 of 5 |
+| 10 / 5 ATR | 30.3% | 41.7% | 5 of 5 |
+
+Average returns per trade over the same blocks. They come from the backtest, which closes a trade that runs out of time at the market price (`src/analysis/label_walk_forward_net.py`):
+
+| Take-profit / stop-loss | Random entry, gross | Model, gross | Added by the model | Model after fees | Blocks with a profit after fees |
+|---|---|---|---|---|---|
+| 6 / 3 ATR | +0.15% | +0.27% | +0.12% | -0.23% | 2 of 5 |
+| 8 / 4 ATR | +0.24% | +0.42% | +0.18% | -0.08% | 2 of 5 |
+| 10 / 5 ATR | +0.31% | +0.47% | +0.16% | -0.03% | 2 of 5 |
+
+- **The model picks better candles than chance, but not by enough.** Its choice adds 0.12% to 0.18% per trade, about a quarter to a third of the 0.5% round trip. By return it is ahead of random entry in 13 of the 15 cases.
+- **The profitable blocks belong to the market.** They are the same two blocks for every label, and USDT/IRT rose most in them (17% and 28%, against 3% to 10% in the other three). Entering at every candle already earned 0.4% to 0.8% per trade there, before fees. The single validation period looked profitable because it ends with the 28% rise.
+- **Limits.** Each block holds only 11 to 17 separate trades, so the size of the edge is uncertain. The top 10% is taken from the scores of the whole block, which a live bot would not know in advance. The LightGBM parameters were tuned for the original label, on the test episode, and were not re-tuned.
+- **Decision.** No label pays the taker fee, so the test episode was not used and the model stays offline. `src/main.py` keeps the original label, so its results stay comparable with the tables above.
+
 ## 4. Root causes
 
 ### RC1. The backtest cost model was 10 times too low
@@ -203,7 +236,7 @@ The take-profit barrier is 2 x ATR(14). During the paper period, ATR on 15-minut
 
 Evidence from the paper wallet: the first trade of run A hit its take-profit with a gross gain of +0.39% and closed at **-0.11%** net. Many take-profit exits in run B closed with a net loss.
 
-**Effect.** Label 1 ("profit") includes trades that lose money after fees. A perfect classifier for this label would still lose. The label must be defined on net returns.
+**Effect.** Label 1 ("profit") includes trades that lose money after fees. A perfect classifier for this label would still lose. The label must be defined on net returns. Measured in section 3 (net-of-cost labels and walk-forward).
 
 ### RC3. Training/serving skew: live features differ from training features
 
@@ -260,17 +293,18 @@ The live pipeline (`live_trade/featureengineer.py`) re-implements feature engine
 5. Record every run: code version, data version, parameters, threshold, and the report that justified it.
 6. Model execution realistically: fill prices, polling frequency, exposure limits.
 7. Cost structure points elsewhere: if taker edges are eaten by fees, the maker side (resting limit orders, lower fees, spread capture) is where to look next.
+8. Judge a model against random entry in the same period, and over several periods. In a rising market a long-only model looks profitable with little or no skill.
 
 ## 8. Action items
 
 | # | Action | Measures | Status |
 |---|---|---|---|
 | 1 | Align backtest costs with the paper wallet (0.25% per side) and re-run | Whether the backtest reproduces the paper loss (RC1) | Done (`9a12e18`, section 3); paper-period replay waits for item 6 |
-| 2 | Define labels on net returns (barriers net of round-trip costs) | Effect of RC2 | Open |
+| 2 | Define labels on net returns (barriers net of round-trip costs) | Effect of RC2 | Done (section 3): wider barriers cover the fee, the model's edge does not |
 | 3 | Fix pivot placement so pivots appear at `p + order`; add a truncation test for look-ahead | Effect of RC4 | Done (`ab5621f`) |
 | 4 | Re-evaluate with the fixed features and compare with the original offline metrics | Size of the look-ahead inflation | Done (section 3): AUC 0.632 to 0.613, edge over random 0.107% to 0.084% per trade |
-| 5 | Split train / validation / test; tune and early-stop on validation only; add purge and embargo; run walk-forward | Honest out-of-sample performance (RC5) | Partly done (`b8cede4`, section 3); walk-forward and re-tuning open |
+| 5 | Split train / validation / test; tune and early-stop on validation only; add purge and embargo; run walk-forward | Honest out-of-sample performance (RC5) | Done (section 3): validation and purge `b8cede4`, walk-forward `src/analysis/label_walk_forward.py`. The LightGBM parameters were not re-tuned, because the model stays offline |
 | 6 | Share one feature pipeline between training and live; add a parity test on identical candles | RC3 | Done: shared pipeline `e80125d`, window-parity test `b16c94f`, same market and clock confirmed `10446b2`, replay of the as-run live features (section 3, `src/analysis/rc3_*.py`) |
-| 7 | Exposure cap (max concurrent positions / max inventory) | Clustered losses | Open |
-| 8 | Experiment tracking (MLflow): code, data, parameters, metrics per run | Reproducibility | Open |
+| 7 | Exposure cap (max concurrent positions / max inventory) | Clustered losses | Open; required before any new live run |
+| 8 | Experiment tracking (MLflow): code, data, parameters, metrics per run | Reproducibility | In progress: `src/main.py` writes one MLflow record per run |
 | 9 | Publish paper-wallet records and an analysis script under `results/` | Section 3 reproducible from the repo | Open |
