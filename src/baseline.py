@@ -9,13 +9,17 @@ def random_signals(signals, seed):
     return signals
 
 
-def monte_carlo_baseline(backtest_df, n_runs=100):
-    """Compare the model's average gross return per trade with random entries."""
+def monte_carlo_baseline(backtest_df, n_runs=100, **barriers):
+    """Compare the model's average gross return per trade with random entries.
+
+    barriers (tp_mult, sl_mult, max_bars) go to every backtest, so the model and the
+    random entries trade with the same exits.
+    """
     df = backtest_df.copy()
 
     # 1) the model itself, gross of fees
     model_metrics, _ = run_tbm_backtest_concurrent(
-        df, signal_col="Signal", fee_per_side=0, verbose=False
+        df, signal_col="Signal", fee_per_side=0, verbose=False, **barriers
     )
     model_avg = model_metrics["avg_return"]
 
@@ -24,7 +28,7 @@ def monte_carlo_baseline(backtest_df, n_runs=100):
     for seed in range(n_runs):
         df["RandomSignal"] = random_signals(df["Signal"],seed)
         metrics, _ = run_tbm_backtest_concurrent(
-            df, signal_col="RandomSignal", fee_per_side=0, verbose=False
+            df, signal_col="RandomSignal", fee_per_side=0, verbose=False, **barriers
         )
         random_avgs.append(metrics["avg_return"])
 

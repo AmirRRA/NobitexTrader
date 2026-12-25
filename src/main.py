@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import joblib
+import mlflow
 from numpy import isinf, number
 
 from feature_engeneering import (
@@ -24,7 +25,9 @@ data_input: Path = DATA_DIR / "USDTIRT" / "meta-trader" / "USDTIRT-15.csv"
 CUT_EPISODE: int = 7
 TARGET_COL: str = "target_tbm"
 THRESHOLD: float = 0.65
-MAX_BARS = 48
+TP_MULT: float = 2.0  # take profit, in ATR
+SL_MULT: float = 1.0  # stop loss, in ATR
+MAX_BARS = 48  # time stop, in candles (12h)
 
 
 def main():
@@ -33,8 +36,8 @@ def main():
     df = build_features(candles, episode_dir=str(DATA_DIR / "episode"))
     backtest_df = df[df["episode"] >= CUT_EPISODE].copy()
     df = apply_triple_barrier(
-        df, vol_col="atr_14", tp_mult=2.0, sl_mult=1.0, max_bars=MAX_BARS
-    )  # 12h
+        df, vol_col="atr_14", tp_mult=TP_MULT, sl_mult=SL_MULT, max_bars=MAX_BARS
+    )
 
     # print("Drawing on chart...")
     # plot_df = df.tail(1000)
@@ -123,16 +126,18 @@ def main():
     y_pred = trained_model.predict_proba(X_test)[:, 1]
     signals = (y_pred >= THRESHOLD).astype(int)
     backtest_df["Signal"] = signals
-    run_tbm_backtest_concurrent(
+    backtest_metrics, _ = run_tbm_backtest_concurrent(
         df=backtest_df,
         signal_col="Signal",
         vol_col="atr_14",
-        tp_mult=2.0,
-        sl_mult=1.0,
-        max_bars=48,
+        tp_mult=TP_MULT,
+        sl_mult=SL_MULT,
+        max_bars=MAX_BARS,
     )
 
-    baseline = monte_carlo_baseline(backtest_df)
+    baseline = monte_carlo_baseline(
+        backtest_df, tp_mult=TP_MULT, sl_mult=SL_MULT, max_bars=MAX_BARS
+    )
     for key, value in baseline.items():
         print(f"{key}: {value:.5f}")
     buy_hold = backtest_df["close"].iloc[-1] / backtest_df["open"].iloc[0] - 1
@@ -142,6 +147,22 @@ def main():
     feature_columns = df.drop(columns=[TARGET_COL, "episode"]).columns.tolist()
     joblib.dump(feature_columns, "feature_columns.pkl")
     print("The model and feature structure were saved.")
+
+    # One MLflow record per run (POSTMORTEM action item 8), so that any number can be traced
+    # back to the code, data and settings that produced it.
+    # MLflow adds the git commit by itself, so commit before a run that matters.
+    # To see the records: uv run mlflow ui --workers 1
+    mlflow.set_experiment("usdtirt-15m")
+    with mlflow.start_run():
+        mlflow.log_params(trained_model.get_params())  # settings: what the model really used
+        mlflow.log_metrics(baseline)  # numbers: the four values of monte_carlo_baseline
+        mlflow.log_artifact("trading_model.pkl")  # a file: the model itself
+
+        # TODO 1 (you): the strategy's settings: threshold, take profit, stop loss, time stop
+
+        # TODO 2 (you): the results: test AUC, number of trades, win rate, net return per trade
+
+        # TODO 3 (you): the data: file name, first candle, last candle
 
 
 if __name__ == "__main__":
