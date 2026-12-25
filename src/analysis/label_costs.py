@@ -33,18 +33,27 @@ def main():
     break_even = 1 / (1 - FEE_PER_SIDE) ** 2 - 1
     print(f"break-even move: {break_even:.5f}")
 
-    # TODO 1 (you): the rows of df whose label (target_tbm) is 1.
-    # A DataFrame with the same columns and fewer rows. Tool: a boolean mask, s[s >= 0.65].
-    wins = ...
+    # step 1: the three columns we need, first 5 candles
+    print(df[["close", "atr_14", "target_tbm"]].head(), "\n")
 
-    # TODO 2 (you): for each of those rows, how far the take profit is above the close,
-    # as a share of the close (0.004 = 0.4%). The take profit is close + TP_MULT * atr_14.
-    # A Series, one value per row of wins.
-    tp_move = ...
+    # step 2: True/False per candle: is its label 1?
+    is_win = df["target_tbm"] == 1
+    print(is_win.head(), "\n")
 
-    # TODO 3 (you): the share of those rows whose tp_move is below break_even (a float 0..1).
-    # Tool: a comparison gives True/False per row; .mean() of True/False = share of True.
-    share_losing = ...
+    # step 3: keep only the rows where is_win is True (the bracket filter)
+    wins = df[is_win]
+    print(len(df), len(wins), "\n")
+
+    # step 4: take-profit distance as a share of the price, for each kept row
+    tp_move = TP_MULT * wins["atr_14"] / wins["close"]
+    print(tp_move.head(), "\n")
+
+    # step 5: True/False per kept row: is the take profit too close to pay the fees?
+    too_close = tp_move < break_even
+    print(too_close.head(), "\n")
+
+    # step 6: the share of True
+    share_losing = too_close.mean()
 
     print(f"label-1 rows that lose after fees: {share_losing:.1%}")
     print(f"take-profit move of label-1 rows: median {tp_move.median():.4f}, "

@@ -42,9 +42,8 @@ def main():
     for tp in TP_MULTS:
         for bars in HORIZONS:
             # TODO (you): the two lines you wrote in the REPL loop
-            df = ...
-            share = ...
-
+            df = apply_triple_barrier(df, vol_col="atr_14", tp_mult=tp, sl_mult=tp/2, max_bars=bars)
+            share = df["target_tbm"].mean()  # the same expression you printed above
             tp_pct = (tp * df["atr_14"] / df["close"]).median()  # take profit as a share of price
             sl_pct = tp_pct / 2
             need = (sl_pct + COST) / (tp_pct + sl_pct)  # break-even win rate

@@ -91,8 +91,7 @@ def main():
 
         # 2. Split in time order. The last `purge` candles before each boundary are dropped,
         #    because their labels look into the candles after the boundary.
-        # TODO 1 (you): how many candles does a label of this row look ahead?
-        purge = ...
+        purge = horizon
 
         data = remove_Non_stationary_columns(prices).fillna(0)
         X, y = data.drop(columns=["target_tbm", "episode"]), data["target_tbm"]
@@ -106,10 +105,8 @@ def main():
         picked = proba >= proba.quantile(1 - TOP_SHARE)  # True on the candles the model likes best
 
         # 4. Win rates. y_val holds 1 (win) or 0 for every validation candle.
-        # TODO 2 (you): win rate of all validation candles
-        random = ...
-        # TODO 3 (you): win rate of only the picked candles (picked is a True / False mask)
-        model_win = ...
+        random = y_val.mean()
+        model_win = y_val[picked].mean()
 
         # 5. Break-even win rate on the picked candles, as in label_grid.py
         chosen = prices.loc[picked.index[picked]]
