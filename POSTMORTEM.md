@@ -49,6 +49,24 @@ The re-run backtest below gives a better reference. On the test episode (106 day
 
 Per trade, run B lost on average 1,977 IRT on stakes of about 325,000 to 400,000 IRT, or about **-0.5%**. The paper wallet charges 0.25% on entry and 0.25% on exit, so a round trip costs about **0.50%**. In other words, **the strategy's gross edge was about zero**, and the result is the fees.
 
+### Where the paper loss came from (action item 9)
+
+`src/analysis/paper_pnl.py` reads the wallet records in `results/` and splits the result of every closed trade into the price move and the fees:
+
+| Run | Closed trades | Price moves (IRT) | Fees (IRT) | Net (IRT) |
+|---|---|---|---|---|
+| A | 21 | +4,401 | 41,791 | -37,390 |
+| B | 433 | -47,636 | 808,238 | -855,875 |
+
+| Exit | Closed trades | Winners after fees | Price move, average | Net, average |
+|---|---|---|---|---|
+| Take-profit | 139 | 76 | +0.59% | +0.09% |
+| Stop-loss | 262 | 0 | -0.41% | -0.91% |
+| Time stop | 53 | 6 | +0.27% | -0.23% |
+
+- **Fees are 95% of the loss.** The price moves alone lost about 43,000 IRT, or 0.03% of the money traded. The fees took about 850,000 IRT, or 0.5%.
+- **63 of the 139 take-profit exits lost money.** The price reached the target, but the target was closer than the round-trip fee (RC2).
+
 ### Backtest re-run with the paper wallet's costs (action item 1)
 
 The original backtest report was not saved (section 6). The as-run code uses fixed LightGBM parameters and trains deterministically, so re-running it reproduces the model and its report. Test episode: 2026-01-12 to 2026-04-28 (ending two weeks before paper trading), threshold 0.65, 1,000 per trade on 10,000 capital.
@@ -238,7 +256,7 @@ Average returns per trade over the same blocks. They come from the backtest, whi
 
 The take-profit barrier is 2 x ATR(14). During the paper period, ATR on 15-minute USDT/IRT was about 220 to 1,080 IRT on a price of about 170,000 to 180,000 IRT, so **0.13% to 0.6%**. The take-profit was therefore about **0.26% to 1.2%**, mostly below or near the 0.5% round-trip cost, while every stop-loss lost the full cost on top of the move.
 
-Evidence from the paper wallet: the first trade of run A hit its take-profit with a gross gain of +0.39% and closed at **-0.11%** net. Many take-profit exits in run B closed with a net loss.
+Evidence from the paper wallet: the first trade of run A hit its take-profit with a gross gain of +0.39% and closed at **-0.11%** net. Over both runs, 63 of the 139 take-profit exits closed with a net loss (section 3).
 
 **Effect.** Label 1 ("profit") includes trades that lose money after fees. A perfect classifier for this label would still lose. The label must be defined on net returns. Measured in section 3 (net-of-cost labels and walk-forward).
 
@@ -311,4 +329,4 @@ The live pipeline (`live_trade/featureengineer.py`) re-implements feature engine
 | 6 | Share one feature pipeline between training and live; add a parity test on identical candles | RC3 | Done: shared pipeline `e80125d`, window-parity test `b16c94f`, same market and clock confirmed `10446b2`, replay of the as-run live features (section 3, `src/analysis/rc3_*.py`) |
 | 7 | Exposure cap (max concurrent positions / max inventory) | Clustered losses | Open; required before any new live run |
 | 8 | Experiment tracking (MLflow): code, data, parameters, metrics per run | Reproducibility | Done (`054a1cc`): every `src/main.py` run records its commit, data file and date range, parameters and results |
-| 9 | Publish paper-wallet records and an analysis script | Section 3 reproducible from the repo | In progress: records in `results/`, script `src/analysis/paper_pnl.py` |
+| 9 | Publish paper-wallet records and an analysis script | Section 3 reproducible from the repo | Done (`0bdf51f`): records in `results/`, script `src/analysis/paper_pnl.py` |
