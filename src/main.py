@@ -154,16 +154,32 @@ def main():
     # To see the records: uv run mlflow ui --workers 1
     mlflow.set_experiment("usdtirt-15m")
     with mlflow.start_run():
-        mlflow.log_params(trained_model.get_params())  # settings: what the model really used
+        mlflow.log_params(
+            trained_model.get_params()
+        )  # settings: what the model really used
         mlflow.log_metrics(baseline)  # numbers: the four values of monte_carlo_baseline
         mlflow.log_artifact("trading_model.pkl")  # a file: the model itself
 
         # TODO 1 (you): the strategy's settings: threshold, take profit, stop loss, time stop
-
+        mlflow.log_params({
+            "threshold": THRESHOLD,
+            "tp_mult": TP_MULT,
+            "sl_mult": SL_MULT,
+            "max_bars": MAX_BARS,
+        })
         # TODO 2 (you): the results: test AUC, number of trades, win rate, net return per trade
-
+        mlflow.log_metrics({
+            "auc": evaluation_results["auc"],
+            "total_trades": backtest_metrics["total_trades"],
+            "win_rate_pct": backtest_metrics["win_rate_pct"],
+            "net_avg_return": backtest_metrics["avg_return"],
+        })
         # TODO 3 (you): the data: file name, first candle, last candle
-
+        mlflow.log_params({
+            "data_file": data_input.name,
+            "first_candle": candles["datetime"].iloc[0],  # time of the first row
+            "last_candle": candles["datetime"].iloc[-1],   # time of the last row
+        })
 
 if __name__ == "__main__":
     main()
