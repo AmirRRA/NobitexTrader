@@ -51,17 +51,14 @@ def show(trades, column):
 def main():
     trades = load_trades()
 
-    # TODO 1 (you): what the price move alone earned on each trade, in IRT
-    trades["gross"] = ...
+    trades["gross"] = trades["invested"] * (trades["exit_price"] / trades["entry_price"] - 1)
 
-    # TODO 2 (you): what the fees took from each trade, in IRT
-    trades["fees"] = ...
+    trades["fees"] = trades["gross"] - trades["net"]
 
     show(trades, "run")
     show(trades, "reason")
 
-    # TODO 3 (you): which part of the total loss is fees? 0.4 means 40%
-    fee_share = ...
+    fee_share = trades["fees"].sum() / abs(trades["net"].sum())
     print(f"\nPart of the loss that is fees: {fee_share:.1%}")
 
 
