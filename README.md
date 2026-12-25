@@ -39,6 +39,7 @@ MetaTrader / Nobitex candles
 | `src/trade.py` | Triple-barrier labelling and backtest |
 | `src/baseline.py` | Random-entry baseline (permutation test) for the backtest |
 | `src/analysis/` | Scripts behind the post-mortem's numbers: live feature replay, label costs and grid, walk-forward |
+| `results/` | Wallet records of the two paper-trading runs |
 | `tests/` | Look-ahead (truncation) and window-parity tests |
 | `live_trade/` | Data fetcher, live feature engineering, paper wallet, trading loop |
 
@@ -50,10 +51,11 @@ Requires Python 3.13 and [uv](https://docs.astral.sh/uv/).
 uv sync
 uv run python src/commons/get_data.py   # downloads Nobitex history into data/
 uv run python src/main.py               # expects a MetaTrader export at data/USDTIRT/meta-trader/USDTIRT-15.csv
+uv run mlflow ui --workers 1            # one record per main.py run: http://127.0.0.1:5000, Model training, usdtirt-15m
 uv run pytest -q
 ```
 
-Data files, trained models and wallet states are not part of the repository.
+Data files and trained models are not part of the repository. The wallet records of the paper runs are in `results/`.
 
 ## Author
 

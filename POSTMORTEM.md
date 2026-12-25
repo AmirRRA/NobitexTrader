@@ -310,4 +310,4 @@ The live pipeline (`live_trade/featureengineer.py`) re-implements feature engine
 | 6 | Share one feature pipeline between training and live; add a parity test on identical candles | RC3 | Done: shared pipeline `e80125d`, window-parity test `b16c94f`, same market and clock confirmed `10446b2`, replay of the as-run live features (section 3, `src/analysis/rc3_*.py`) |
 | 7 | Exposure cap (max concurrent positions / max inventory) | Clustered losses | Open; required before any new live run |
 | 8 | Experiment tracking (MLflow): code, data, parameters, metrics per run | Reproducibility | In progress: `src/main.py` writes one MLflow record per run |
-| 9 | Publish paper-wallet records and an analysis script under `results/` | Section 3 reproducible from the repo | Open |
+| 9 | Publish paper-wallet records and an analysis script | Section 3 reproducible from the repo | In progress: records in `results/`, script `src/analysis/paper_pnl.py` |
