@@ -5,7 +5,7 @@
 | Status | Root causes identified and measured (section 3). After the fixes, and with labels wide enough to cover the fee, the model still picks better entries than chance, but by less than a round trip costs, so it stays offline. RC3 was measured by replaying the live feature code on the test episode; the paper period itself cannot be replayed (no 15-minute data for May-June 2026). |
 | Code analysed | tag [`v0-as-run`](../../tree/v0-as-run) |
 | Paper trading | 2026-05-15 to 2026-06-13, Nobitex USDT/IRT, 15-minute candles |
-| Last updated | 2026-12-25 |
+| Last updated | 2026-12-26 |
 
 ## 1. Summary
 
@@ -221,6 +221,7 @@ Average returns per trade over the same blocks. They come from the backtest, whi
 - **The profitable blocks belong to the market.** They are the same two blocks for every label (at 20 ATR a third one breaks even), and USDT/IRT rose most in them (17% and 28%, against 3% to 10% in the other three). Entering at every candle already earned 0.4% to 1.1% per trade there, before fees. The single validation period looked profitable because it ends with the 28% rise.
 - **Wider barriers raise the return, not the edge.** From 6 to 20 ATR the model's average after fees goes from -0.23% to +0.15%. The increase comes from the market: random entry goes from 0.15% to 0.48%, while the part added by the model stays between 0.09% and 0.18%. At 20 ATR, 63% of the trades run out of time, so the strategy is close to holding USDT for two days, in a period in which USDT/IRT rose 80%. In the two blocks where random entry earned almost nothing (-0.03% and +0.09%), the same trades lost money after fees (-0.08% and -0.39%). Holding USDT captures that rise with a single fee and no model.
 - **Limits.** Each block holds only 11 to 18 separate trades, so the size of the edge is uncertain. The top 10% is taken from the scores of the whole block, which a live bot would not know in advance. The LightGBM parameters were tuned for the original label, on the test episode, and were not re-tuned.
+- **A lower fee level does not rescue it.** At its base level Nobitex charges 0.25% per side, for market and limit orders alike ([fee table](https://nobitex.ir/pricing/), read on 2026-12-26). At its cheapest level, which needs more than 80 billion toman of volume in 30 days, a round trip costs 0.27% with market orders and 0.16% with limit orders. The model adds 0.09% to 0.18%, so even there it would at best break even, and only with limit orders.
 - **Decision.** At no width does the model's own edge pay the taker fee, so the test episode was not used and the model stays offline. `src/main.py` keeps the original label, so its results stay comparable with the tables above.
 
 ## 4. Root causes
@@ -295,7 +296,7 @@ The live pipeline (`live_trade/featureengineer.py`) re-implements feature engine
 4. Keep the test set untouched until the final evaluation. Tune on a separate validation set, with purge and embargo sized to the label horizon.
 5. Record every run: code version, data version, parameters, threshold, and the report that justified it.
 6. Model execution realistically: fill prices, polling frequency, exposure limits.
-7. Cost structure points elsewhere: if taker edges are eaten by fees, the maker side (resting limit orders, lower fees, spread capture) is where to look next.
+7. Cost structure points elsewhere: if taker edges are eaten by fees, the maker side is where to look next: resting limit orders earn the spread instead of paying it, and their fee is lower once the monthly volume is high enough.
 8. Judge a model against random entry in the same period, and over several periods. In a rising market a long-only model looks profitable with little or no skill.
 
 ## 8. Action items
@@ -309,5 +310,5 @@ The live pipeline (`live_trade/featureengineer.py`) re-implements feature engine
 | 5 | Split train / validation / test; tune and early-stop on validation only; add purge and embargo; run walk-forward | Honest out-of-sample performance (RC5) | Done (section 3): validation and purge `b8cede4`, walk-forward `src/analysis/label_walk_forward.py`. The LightGBM parameters were not re-tuned, because the model stays offline |
 | 6 | Share one feature pipeline between training and live; add a parity test on identical candles | RC3 | Done: shared pipeline `e80125d`, window-parity test `b16c94f`, same market and clock confirmed `10446b2`, replay of the as-run live features (section 3, `src/analysis/rc3_*.py`) |
 | 7 | Exposure cap (max concurrent positions / max inventory) | Clustered losses | Open; required before any new live run |
-| 8 | Experiment tracking (MLflow): code, data, parameters, metrics per run | Reproducibility | In progress: `src/main.py` writes one MLflow record per run |
+| 8 | Experiment tracking (MLflow): code, data, parameters, metrics per run | Reproducibility | Done (`054a1cc`): every `src/main.py` run records its commit, data file and date range, parameters and results |
 | 9 | Publish paper-wallet records and an analysis script | Section 3 reproducible from the repo | In progress: records in `results/`, script `src/analysis/paper_pnl.py` |
