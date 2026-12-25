@@ -15,7 +15,7 @@ Paper trading lost money: 454 closed trades over two runs, with 82 winners (18%)
 
 The gap between backtest and paper trading has five root causes. The backtest assumed costs 10 times lower than the paper wallet charged. The label rewarded moves that were too small to pay those costs. Features available offline were missing or different in live trading. Some offline features looked into the future. And the model was tuned on its own test set. Two smaller factors made it worse: the fill model and unlimited stacking of positions.
 
-After the fixes, and with labels wide enough to cover the fee, the model was tested walk-forward over five periods. It still picks better entries than chance, but its choice adds only 0.12% to 0.18% per trade, and a round trip costs 0.5%. The model stays offline.
+After the fixes, and with labels wide enough to cover the fee, the model was tested walk-forward over five periods. It still picks better entries than chance, but its choice adds only 0.1% to 0.2% per trade, and a round trip costs 0.5%. The model stays offline.
 
 This is a blameless review. The aim is to explain the result with evidence and fix the process, not to defend or blame the strategy.
 
@@ -207,18 +207,21 @@ Average win rates over the five blocks (`src/analysis/label_walk_forward.py`):
 | 8 / 4 ATR | 34.9% | 45.9% | 5 of 5 |
 | 10 / 5 ATR | 30.3% | 41.7% | 5 of 5 |
 
-Average returns per trade over the same blocks. They come from the backtest, which closes a trade that runs out of time at the market price (`src/analysis/label_walk_forward_net.py`):
+Average returns per trade over the same blocks. They come from the backtest, which closes a trade that runs out of time at the market price (`src/analysis/label_walk_forward_net.py`). The last two rows were added later, to check whether even wider barriers pay the fee:
 
 | Take-profit / stop-loss | Random entry, gross | Model, gross | Added by the model | Model after fees | Blocks with a profit after fees |
 |---|---|---|---|---|---|
 | 6 / 3 ATR | +0.15% | +0.27% | +0.12% | -0.23% | 2 of 5 |
 | 8 / 4 ATR | +0.24% | +0.42% | +0.18% | -0.08% | 2 of 5 |
 | 10 / 5 ATR | +0.31% | +0.47% | +0.16% | -0.03% | 2 of 5 |
+| 14 / 7 ATR | +0.41% | +0.51% | +0.09% | +0.01% | 2 of 5 |
+| 20 / 10 ATR | +0.48% | +0.66% | +0.18% | +0.15% | 3 of 5 |
 
-- **The model picks better candles than chance, but not by enough.** Its choice adds 0.12% to 0.18% per trade, about a quarter to a third of the 0.5% round trip. By return it is ahead of random entry in 13 of the 15 cases.
-- **The profitable blocks belong to the market.** They are the same two blocks for every label, and USDT/IRT rose most in them (17% and 28%, against 3% to 10% in the other three). Entering at every candle already earned 0.4% to 0.8% per trade there, before fees. The single validation period looked profitable because it ends with the 28% rise.
-- **Limits.** Each block holds only 11 to 17 separate trades, so the size of the edge is uncertain. The top 10% is taken from the scores of the whole block, which a live bot would not know in advance. The LightGBM parameters were tuned for the original label, on the test episode, and were not re-tuned.
-- **Decision.** No label pays the taker fee, so the test episode was not used and the model stays offline. `src/main.py` keeps the original label, so its results stay comparable with the tables above.
+- **The model picks better candles than chance, but not by enough.** Its choice adds 0.09% to 0.18% per trade, about a fifth to a third of the 0.5% round trip. By return it is ahead of random entry in 20 of the 25 cases.
+- **The profitable blocks belong to the market.** They are the same two blocks for every label (at 20 ATR a third one breaks even), and USDT/IRT rose most in them (17% and 28%, against 3% to 10% in the other three). Entering at every candle already earned 0.4% to 1.1% per trade there, before fees. The single validation period looked profitable because it ends with the 28% rise.
+- **Wider barriers raise the return, not the edge.** From 6 to 20 ATR the model's average after fees goes from -0.23% to +0.15%. The increase comes from the market: random entry goes from 0.15% to 0.48%, while the part added by the model stays between 0.09% and 0.18%. At 20 ATR, 63% of the trades run out of time, so the strategy is close to holding USDT for two days, in a period in which USDT/IRT rose 80%. In the two blocks where random entry earned almost nothing (-0.03% and +0.09%), the same trades lost money after fees (-0.08% and -0.39%). Holding USDT captures that rise with a single fee and no model.
+- **Limits.** Each block holds only 11 to 18 separate trades, so the size of the edge is uncertain. The top 10% is taken from the scores of the whole block, which a live bot would not know in advance. The LightGBM parameters were tuned for the original label, on the test episode, and were not re-tuned.
+- **Decision.** At no width does the model's own edge pay the taker fee, so the test episode was not used and the model stays offline. `src/main.py` keeps the original label, so its results stay comparable with the tables above.
 
 ## 4. Root causes
 

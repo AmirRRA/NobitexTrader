@@ -13,7 +13,7 @@ Machine-learning trading pipeline for **USDT/IRT on Nobitex** (15-minute candles
 3. Training/serving skew: 29 of the 45 model features were constants in live trading.
 4. Look-ahead bias: pivot-based features were placed 5 to 10 bars before they could be known.
 5. The test set was used for hyperparameter tuning and early stopping.
-6. After the fixes, and with labels wide enough to cover the fee, the model still beats random entry in walk-forward tests over five periods. It adds only 0.12% to 0.18% per trade, though, and a taker round trip costs 0.5%.
+6. After the fixes, and with labels wide enough to cover the fee, the model still beats random entry in walk-forward tests over five periods. It adds only 0.1% to 0.2% per trade, though, and a taker round trip costs 0.5%.
 
 ## Pipeline
 

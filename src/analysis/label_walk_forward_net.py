@@ -5,7 +5,8 @@ label_walk_forward.py compares win rates with a break-even win rate. That formul
 label 0 as a full stop loss, but a trade that runs out of time closes at the market price, often
 near its entry. The wider the barriers, the more trades end that way, so its `profit` column is
 too pessimistic. Here the same folds, models and picks go through the backtest, which closes a
-timed-out trade at the market price.
+timed-out trade at the market price. Two wider barriers are added, to see whether widening alone
+pays the fee.
 
   random = average return per trade before fees when entering at every candle of the block
   model  = the same for the candles the model likes best
@@ -31,6 +32,7 @@ from feature_engeneering import remove_Non_stationary_columns  # noqa: E402
 from trade import apply_triple_barrier, run_tbm_backtest_concurrent  # noqa: E402
 
 FEE_PER_SIDE = 0.0025
+WIDER = [(14.0, 192), (20.0, 192)]  # (take profit in ATR, horizon in candles)
 
 
 def average_return(candles, signal, tp, horizon, fee_per_side):
@@ -46,7 +48,7 @@ def main():
     prices = load_pretest()
     rows = []
 
-    for tp, horizon in CANDIDATES:
+    for tp, horizon in CANDIDATES + WIDER:
         prices = apply_triple_barrier(prices, vol_col="atr_14", tp_mult=tp, sl_mult=tp / 2, max_bars=horizon)
         data = remove_Non_stationary_columns(prices).fillna(0)
         data = data.iloc[: len(data) - horizon]
